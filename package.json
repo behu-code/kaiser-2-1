@@ -15,7 +15,7 @@
     "@fontsource-variable/manrope": "^5.3.2",
     "express": "^5.3.0",
     "grammy": "^1.35.0",
-    "mathjs": "^14.2.1",
+    "mathjs": "^15.3.0",
     "pdfjs-dist": "^4.10.38",
     "pg": "^8.13.1"
   }

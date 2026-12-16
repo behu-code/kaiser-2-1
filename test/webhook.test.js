@@ -3,7 +3,7 @@ import test from 'node:test';
 import express from 'express';
 import { Bot } from 'grammy';
 import { randomBytes } from 'node:crypto';
-import { connectWebhook } from '../telegram-webhook.js';
+import { connectWebhook, webhookFailure } from '../telegram-webhook.js';
 
 test('Render webhook accepts signed updates and keeps unrelated webhooks intact', async (t) => {
   const app = express();
@@ -53,4 +53,18 @@ test('Render webhook accepts signed updates and keeps unrelated webhooks intact'
   assert.equal(received, 0);
   assert.equal((await post(secret)).ok, true);
   assert.equal(received, 1);
+});
+
+test('Webhook failures expose only fixed diagnostic labels', () => {
+  assert.equal(
+    webhookFailure({ method: 'getMe', error_code: 401, message: 'not for logs' }),
+    'getMe_HTTP_401',
+  );
+  assert.equal(webhookFailure(new Error('A different webhook is already configured')), 'EXISTING_WEBHOOK');
+  assert.equal(webhookFailure(new Error('BOT_USERNAME does not match the token')), 'USERNAME_MISMATCH');
+  assert.equal(webhookFailure({ method: 'not for logs', error: { code: 'not for logs' } }), 'init_UNKNOWN');
+  assert.equal(
+    webhookFailure({ method: 'setWebhook', error_code: 400, description: 'Failed to resolve host' }),
+    'setWebhook_HTTP_400_DNS',
+  );
 });

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { connectWebhook } from './telegram-webhook.js';
+import { connectWebhook, webhookFailure } from './telegram-webhook.js';
 import { parseKey, validKey, questions, validAnswers, grade } from './exam.js';
 import crypto from 'node:crypto';
 import express from 'express';
@@ -8,7 +8,11 @@ import { Bot, InlineKeyboard } from 'grammy';
 if (fs.existsSync('.env')) process.loadEnvFile('.env');
 
 const PORT = Number(process.env.PORT || 3000);
-const TOKEN = process.env.BOT_TOKEN || '';
+const TOKEN = (process.env.BOT_TOKEN || '')
+  .trim()
+  .replace(/^BOT_TOKEN\s*=\s*/i, '')
+  .replace(/^['"]|['"]$/g, '')
+  .trim();
 const ADMIN_ID = String(process.env.ADMIN_ID || '');
 const WEBAPP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '';
 const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app_bot';
@@ -835,10 +839,16 @@ if (TOKEN) {
   bot.catch(() => console.error('Bot xatosi.'));
   if (process.env.BOT_WEBHOOK === 'true') {
     try {
-      await connectWebhook({ app, bot, webUrl: WEBAPP_URL, username: BOT_USERNAME, sessionSecret: SESSION_SECRET });
+      await connectWebhook({
+        app,
+        bot,
+        webUrl: WEBAPP_URL,
+        username: BOT_USERNAME,
+        sessionSecret: SESSION_SECRET,
+      });
       console.log('Telegram webhook ulandi.');
-    } catch {
-      console.error('Telegram webhook ulanmadi. Bot tokeni, username, HTTPS va avvalgi webhookni tekshiring.');
+    } catch (error) {
+      console.error('Telegram webhook ulanmadi:', webhookFailure(error));
       process.exit(1);
     }
   } else if (process.env.BOT_POLLING !== 'false') {
