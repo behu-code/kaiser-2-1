@@ -17,7 +17,7 @@ Node.js 22+, PostgreSQL 14+ va Telegram boti kerak. Yangi bazada testlar bo‘lm
 | Sozlama | Qiymat |
 | --- | --- |
 | BOT_TOKEN | BotFather bergan token |
-| BOT_USERNAME | KAISER uchun `kaiserr_app_bot` (@ belgisiz). Boshqa bot ishlatilsa, uning username qiymatini kiriting. |
+| BOT_USERNAME | KAISER uchun `kaiserr_app` (@ belgisiz). Boshqa bot ishlatilsa, uning username qiymatini kiriting. |
 | ADMIN_ID | Adminning Telegram raqamli ID si |
 | WEBAPP_URL | Ilovaning HTTPS manzili |
 | DATABASE_URL | PostgreSQL ulanish manzili |
@@ -87,5 +87,5 @@ PDF.js va Manrope npm paketlaridan mahalliy server orqali beriladi. Telegram Min
 
 1. Veb-xizmatning Environment sahifasida `BOT_TOKEN` qiymatini BotFather’dan olingan token bilan to‘ldiring. Tokenni GitHub’ga yozmang. Saqlab, qayta ishga tushiring.
 2. `BOT_WEBHOOK=true` bo‘lsa, ilova bot nomini tekshiradi va Telegram xabarlarini HTTPS orqali qabul qiladi. Boshqa webhook topilsa uni almashtirmaydi. Xuddi shu tokenni boshqa bot jarayonida ishlatmang.
-3. @kaiserr_app_bot ga shaxsiy chatda `/start` yuboring. `/id` orqali raqamli ID ni olib, Render’da `ADMIN_ID` sifatida kiriting. Admin panel faqat shu Telegram hisobiga ochiladi.
+3. @kaiserr_app ga shaxsiy chatda `/start` yuboring. `/id` orqali raqamli ID ni olib, Render’da `ADMIN_ID` sifatida kiriting. Admin panel faqat shu Telegram hisobiga ochiladi.
 4. BotFather’da Menu Button uchun veb-xizmatning to‘liq HTTPS manzilini belgilang. Brauzerdan kirish uchun /setdomain orqali domenni ham bog‘lang.

@@ -8,7 +8,7 @@ import { connectWebhook, webhookFailure } from '../telegram-webhook.js';
 test('Render webhook accepts signed updates and keeps unrelated webhooks intact', async (t) => {
   const app = express();
   app.use(express.json());
-  const username = 'kaiserr_app_bot';
+  const username = 'kaiserr_app';
   const bot = new Bot('123:test', { botInfo: { id: 123, username, is_bot: true, first_name: 'Test' } });
   let existing = 'https://example.org/other',
     calls = 0,

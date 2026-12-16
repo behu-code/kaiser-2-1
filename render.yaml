@@ -21,7 +21,7 @@ services:
           name: kaiser-db-22
           property: connectionString
       - key: BOT_USERNAME
-        value: kaiserr_app_bot
+        value: kaiserr_app
       - key: BOT_WEBHOOK
         value: 'true'
       - key: ENABLE_STARS_PAYMENTS

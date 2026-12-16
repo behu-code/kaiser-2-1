@@ -15,7 +15,7 @@ const TOKEN = (process.env.BOT_TOKEN || '')
   .trim();
 const ADMIN_ID = String(process.env.ADMIN_ID || '');
 const WEBAPP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '';
-const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app_bot';
+const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 if (SESSION_SECRET.length < 32 || /^(replace-with-|CHANGE_THIS)/i.test(SESSION_SECRET))
   throw Error('SESSION_SECRET uchun kamida 32 belgili maxfiy qiymat kiriting.');

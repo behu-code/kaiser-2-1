@@ -88,7 +88,7 @@ test(
     }
     assert.ok(ready);
     const config = await (await fetch(base + '/config')).json();
-    assert.equal(config.bot_username, 'kaiserr_app_bot');
+    assert.equal(config.bot_username, 'kaiserr_app');
     assert.ok(!JSON.stringify(config).includes(botToken));
     const request = async (path, body, code = 200, id = 100, method = body ? 'POST' : 'GET') => {
       const payload = Buffer.from(
