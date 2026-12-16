@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { parseKey, validKey } from './exam.js';
+import { BUILTIN_IELTS_EXPLANATIONS } from './ielts-explanations.js';
 
 export async function upgrade(pool) {
   await pool.query(`
@@ -11,6 +12,8 @@ export async function upgrade(pool) {
  ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_audio bytea;
  ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_audio_mime text;
  CREATE TABLE IF NOT EXISTS ielts_results(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),telegram_id bigint NOT NULL REFERENCES users(telegram_id),test_id bigint NOT NULL REFERENCES tests(id),score integer NOT NULL,total integer NOT NULL,band numeric(2,1),created_at timestamptz NOT NULL DEFAULT now());
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_explanations jsonb;
+ ALTER TABLE ielts_results ADD COLUMN IF NOT EXISTS review jsonb;
  CREATE INDEX IF NOT EXISTS idx_ielts_results_user ON ielts_results(telegram_id,created_at DESC);
  ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text;
  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false;
@@ -23,6 +26,10 @@ export async function upgrade(pool) {
  ALTER TABLE star_payments ADD COLUMN IF NOT EXISTS refunded_at timestamptz;
  CREATE INDEX IF NOT EXISTS idx_reward_attempt ON test_attempts(telegram_id,test_id,submitted_at) WHERE status='completed';
  `);
+  // Add original concise study notes to the already-uploaded IELTS exercises; never overwrite admin notes.
+  for(const [title,notes] of Object.entries(BUILTIN_IELTS_EXPLANATIONS)){
+    await pool.query("UPDATE tests SET ielts_explanations=$1::jsonb WHERE title=$2 AND ielts_section IS NOT NULL AND ielts_explanations IS NULL AND jsonb_typeof(ielts_key)='object' AND ielts_key ?& $3::text[] AND (SELECT count(*) FROM jsonb_object_keys(ielts_key))=$4",[JSON.stringify(notes),title,Object.keys(notes),Object.keys(notes).length]);
+  }
 }
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { httpCode: status });
@@ -168,13 +175,40 @@ function inferIeltsKey(html) {
   }
   return out;
 }
-function ieltsBand(score,total,section,kind) {
-  if(section!=='mock'||total!==40)return null;
+export function ieltsBand(score,total,section,kind) {
+  if(!Number.isInteger(score)||!Number.isInteger(total)||total<=0||score<0||score>total)return null;
+  if(section==='mock'&&total!==40)return null;
+  if(section!=='mock'&&(!['p1','p2','p3'].includes(section)||kind!=='reading'))return null;
+  score=Math.round(score/total*40);
   const ranges=kind==='listening'?[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1],[0,0]]:
     [[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1],[0,0]];
   return ranges.find(([n])=>score>=n)[1];
 }
 const ieltsNorm=v=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+export function ieltsReview(key,answers,explanations={}) {
+  return Object.entries(key).map(([field,alts])=>{
+    const given=String(answers[field]??'').trim(),correct=!!given&&alts.some(a=>ieltsNorm(a)===ieltsNorm(given));
+    const explanation=typeof explanations?.[field]==='string'?explanations[field]:null;
+    const fallback=correct?'Javob kalitga mos.':!given?'Savol javobsiz qolgan.':'Javob qabul qilingan variantga mos kelmadi. Matndagi tegishli dalilni qayta tekshiring.';
+    return {field,given,right:alts.join(' / '),correct,explanation:explanation||fallback,has_explanation:!!explanation};
+  });
+}
+function parseIeltsExplanations(text,key){
+  if(typeof text!=='string'||text.length>24000)fail(400,'Izohlar formati noto‘g‘ri.');
+  const result=Object.create(null);
+  for(const line of text.split(/\r?\n/)){
+    if(!line.trim())continue;
+    const m=line.match(/^\s*([A-Za-z][A-Za-z0-9_-]{0,39}|\d{1,3})\s*[:.)]\s*(.+)$/);
+    if(!m||m[2].trim().length>500)fail(400,'Har bir izoh q1: izoh formatida, 500 belgigacha bo‘lsin.');
+    const field=/^\d+$/.test(m[1])?'q'+m[1]:m[1];
+    if(!Object.hasOwn(key||{},field)||Object.hasOwn(result,field))fail(400,'Izoh savol raqami javob kalitiga mos bo‘lishi kerak.');
+    result[field]=m[2].trim();
+  }
+  return result;
+}
+function ieltsSummary(row){
+  return {...row,band:row.band==null?ieltsBand(row.score,row.total,row.ielts_section,row.ielts_kind):Number(row.band),percent:row.total?Number((row.score/row.total*100).toFixed(1)):0};
+}
 export function platform({
   app,
   pool,
@@ -188,7 +222,7 @@ export function platform({
 }) {
   const uid = (req) => String(req.tgUser.id);
   async function availableIelts(req) {
-    const t=await one(pool,`SELECT t.id,t.title,t.ielts_section,t.ielts_kind,t.ielts_html,t.ielts_key,t.ielts_audio,t.ielts_audio_mime,
+    const t=await one(pool,`SELECT t.id,t.title,t.ielts_section,t.ielts_kind,t.ielts_html,t.ielts_key,t.ielts_explanations,t.ielts_audio,t.ielts_audio_mime,
       (t.coin_price=0 OR EXISTS(SELECT 1 FROM user_test_unlocks u WHERE u.telegram_id=$2 AND u.test_id=t.id)) AS unlocked
       FROM tests t WHERE t.id=$1 AND t.is_active AND t.ielts_section IS NOT NULL`,[req.params.id,uid(req)]);
     if(!t)fail(404,'IELTS testi topilmadi.');
@@ -204,13 +238,20 @@ export function platform({
     if(!key||!answers||typeof answers!=='object'||Array.isArray(answers))fail(400,'Server javob kaliti yoki javoblar yo‘q.');
     if(Object.keys(answers).length>40||Object.entries(answers).some(([k,v])=>!Object.hasOwn(key,k)||typeof v!=='string'||v.length>300))fail(400,'IELTS javoblari formati noto‘g‘ri.');
     const total=Object.keys(key).length;
-    const score=Object.entries(key).filter(([k,alts])=>alts.some(a=>ieltsNorm(a)===ieltsNorm(answers[k]))).length;
+    const review=ieltsReview(key,answers,t.ielts_explanations);
+    const score=review.filter(r=>r.correct).length;
     const band=ieltsBand(score,total,t.ielts_section,t.ielts_kind);
-    const result=await one(pool,'INSERT INTO ielts_results(telegram_id,test_id,score,total,band) VALUES($1,$2,$3,$4,$5) RETURNING score,total,band,created_at',[uid(req),t.id,score,total,band]);
-    res.json(result);
+    const result=await one(pool,'INSERT INTO ielts_results(telegram_id,test_id,score,total,band,review) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING id,score,total,band,review,created_at',[uid(req),t.id,score,total,band,JSON.stringify(review)]);
+    res.json(ieltsSummary({...result,title:t.title,ielts_section:t.ielts_section,ielts_kind:t.ielts_kind}));
   });
   app.get('/api/ielts/history',requireUser,async(req,res)=>{
-    res.json((await pool.query('SELECT r.score,r.total,r.band,r.created_at,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC LIMIT 100',[uid(req)])).rows);
+    res.json((await pool.query('SELECT r.id,r.score,r.total,r.band,r.created_at,r.review IS NOT NULL AS has_review,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC LIMIT 100',[uid(req)])).rows.map(ieltsSummary));
+  });
+  app.get('/api/ielts/history/:id',requireUser,async(req,res)=>{
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id))fail(404,'Natija topilmadi.');
+    const row=await one(pool,'SELECT r.id,r.score,r.total,r.band,r.created_at,r.review,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.id=$1 AND r.telegram_id=$2',[req.params.id,uid(req)]);
+    if(!row)fail(404,'Natija topilmadi.');
+    res.json(ieltsSummary(row));
   });
   app.get('/api/rewards', requireUser, async (req, res) => res.json(await rewards(pool, uid(req))));
   app.post('/api/rewards/:key/claim', requireUser, async (req, res) => {
@@ -361,7 +402,7 @@ export function platform({
   app.get('/api/admin/tests', async (req, res) => {
     res.json(
       (
-        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,ielts_section,ielts_kind,ielts_audio IS NOT NULL AS has_audio,
+        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,ielts_section,ielts_kind,ielts_explanations,ielts_audio IS NOT NULL AS has_audio,
  CASE WHEN ielts_section IS NULL THEN (SELECT count(*) FROM jsonb_object_keys(answer_key)) ELSE (SELECT count(*) FROM jsonb_object_keys(COALESCE(ielts_key,'{}'::jsonb))) END questions,(SELECT count(*) FROM test_attempts a WHERE a.test_id=t.id AND status='completed') + (SELECT count(*) FROM ielts_results r WHERE r.test_id=t.id) attempts
  FROM tests t ORDER BY id DESC`)
       ).rows,
@@ -388,6 +429,7 @@ export function platform({
     const html=body.html;
     if(typeof html!=='string'||Buffer.byteLength(html)>1024*1024||!/<(?:html|body|main|section|div|form|script)\b/i.test(html))fail(400,'HTML faylni tekshiring (1 MB gacha).');
     const key=ieltsKey(body.key_text)||inferIeltsKey(html);
+    const notes=body.explanation_text===undefined?null:parseIeltsExplanations(body.explanation_text,key);
     let audio=null,mime=null;
     if(body.audio_base64){
       if(typeof body.audio_base64!=='string'||!['audio/mpeg','audio/mp4','audio/wav','audio/ogg','audio/webm'].includes(body.audio_mime))fail(400,'Audio format mos emas.');
@@ -396,8 +438,8 @@ export function platform({
       mime=body.audio_mime;
     }
     res.json(await transaction(pool,async c=>{
-      const t=await one(c,`INSERT INTO tests(title,subject,duration_seconds,coin_price,answer_key,ielts_section,ielts_kind,ielts_html,ielts_key,ielts_audio,ielts_audio_mime)
-        VALUES($1,$2,$3,$4,'{}'::jsonb,$5,$6,$7,$8,$9,$10) RETURNING id,title`,[...values,section,kind,html,key?JSON.stringify(key):null,audio,mime]);
+      const t=await one(c,`INSERT INTO tests(title,subject,duration_seconds,coin_price,answer_key,ielts_section,ielts_kind,ielts_html,ielts_key,ielts_audio,ielts_audio_mime,ielts_explanations)
+        VALUES($1,$2,$3,$4,'{}'::jsonb,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING id,title`,[...values,section,kind,html,key?JSON.stringify(key):null,audio,mime,notes?JSON.stringify(notes):null]);
       await audit(c,ADMIN_ID,'IELTS HTML yuklandi',t.title);
       return {...t,question_count:Object.keys(key||{}).length};
     }));
@@ -451,7 +493,7 @@ export function platform({
       if (!validKey(key)) fail(400, 'Javob kaliti noto‘g‘ri.');
     }
     res.json(await transaction(pool, async (c) => {
-      const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key,ielts_section FROM tests WHERE id=$1 FOR UPDATE', [id]);
+      const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key,ielts_section,ielts_key FROM tests WHERE id=$1 FOR UPDATE', [id]);
       if (!t) fail(404, 'Test topilmadi.');
       if(t.ielts_section && (replacePdf||replaceKey||values[1]!=='IELTS'))fail(400,'IELTS HTML mazmunini almashtirish uchun yangi IELTS test yuklang.');
       if (active && !t.ielts_section && !validKey(key || t.answer_key)) fail(409, 'Avval javob kalitini kiriting.');
@@ -473,6 +515,7 @@ export function platform({
           return {id:next.id,version_created:true};
         }
       }
+      if(t.ielts_section&&body.explanation_text!==undefined){const notes=parseIeltsExplanations(body.explanation_text,t.ielts_key);await c.query('UPDATE tests SET ielts_explanations=$1::jsonb WHERE id=$2',[JSON.stringify(notes),id]);}
       await audit(c, ADMIN_ID, active ? 'Test saqlandi / faollashtirildi' : 'Test arxivlandi', id);
       return one(c, `UPDATE tests SET title=$1,subject=$2,duration_seconds=$3,coin_price=$4,is_active=$5,
         deleted_at=NULL,answer_key=COALESCE($6::jsonb,answer_key),

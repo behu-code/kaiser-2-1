@@ -285,11 +285,44 @@ function renderTests() {
 }
 $('search').oninput = renderTests;
 $('filter').onchange = renderTests;
+function ieltsResultLabel(r){
+  const band=r.band!=null?' · Taxminiy Band '+Number(r.band).toFixed(1):'';
+  return r.score+'/'+r.total+' · '+Number(r.percent??(r.total?r.score/r.total*100:0)).toFixed(1)+'%'+band;
+}
+function ieltsReviewContent(container,r){
+  container.replaceChildren();
+  const stats=document.createElement('div');stats.className='review-summary';stats.textContent=ieltsResultLabel(r);container.append(stats);
+  if(!Array.isArray(r.review)){const note=document.createElement('p');note.className='muted';note.textContent='Bu eski natijada javoblar tafsiloti saqlanmagan.';container.append(note);return;}
+  const wrong=r.review.filter(w=>!w.correct),right=r.review.filter(w=>w.correct);
+  function group(title,rows,open){
+    const details=document.createElement('details');details.className='review-group';details.open=open;
+    const summary=document.createElement('summary');summary.textContent=title+' ('+rows.length+')';details.append(summary);
+    for(const row of rows){
+      const card=document.createElement('article');card.className='review-answer '+(row.correct?'review-right':'review-wrong');
+      const head=document.createElement('b');head.textContent=(row.field.match(/^q(\d+)$/i)?.[1]||row.field)+'-savol · '+(row.correct?'To‘g‘ri':row.given?'Xato':'Javobsiz');
+      const given=document.createElement('p');given.textContent='Sizning javobingiz: '+(row.given||'—');
+      const expected=document.createElement('p');expected.textContent='To‘g‘ri javob: '+row.right;
+      const explanation=document.createElement('p');explanation.className='review-explanation';explanation.textContent=(row.has_explanation?'Izoh: ':'Tekshiruv: ')+row.explanation;
+      card.append(head,given,expected,explanation);details.append(card);
+    }
+    if(!rows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=open?'Xato javob yo‘q. Ajoyib!':'Hozircha to‘g‘ri javob yo‘q.';details.append(empty);}
+    container.append(details);
+  }
+  group('Xato va javobsiz savollar',wrong,true);group('To‘g‘ri javoblar va izohlar',right,false);
+}
+function ieltsHistoryRow(r){
+  const row=document.createElement('div');row.className='history-ielts-row';
+  const top=document.createElement('div');top.className='list-row';
+  const info=document.createElement('div');const title=document.createElement('b');title.textContent=r.title;
+  const small=document.createElement('small');small.textContent=fmtDate(r.created_at)+' · IELTS '+(r.ielts_section==='mock'?'Mock':r.ielts_section?.replace('p','Passage ')||'')+' · '+(r.ielts_kind==='listening'?'Listening':'Reading');
+  const results=document.createElement('small');results.className='history-band';results.textContent=ieltsResultLabel(r);info.append(title,small,results);top.append(info);row.append(top);
+  if(r.has_review){const details=document.createElement('details');details.className='history-review';const summary=document.createElement('summary');summary.textContent='Javoblar tahlili';const content=document.createElement('div');details.append(summary,content);let loaded=false;details.addEventListener('toggle',async()=>{if(!details.open||loaded)return;loaded=true;content.textContent='Yuklanmoqda…';try{ieltsReviewContent(content,await api('/api/ielts/history/'+encodeURIComponent(r.id)));}catch(e){loaded=false;content.textContent=e.message;}});row.append(details);}
+  return row;
+}
 async function loadIeltsHistory(){
   const box=$('ieltsHistory');box.hidden=false;box.textContent='Yuklanmoqda…';
-  try{const rows=await api('/api/ielts/history');
-    if(box.hidden)return;
-    box.innerHTML=rows.length?rows.map(r=>'<div class="list-row"><div><b>'+escapeHtml(r.title)+'</b><small>'+fmtDate(r.created_at)+'</small></div><b>'+r.score+'/'+r.total+(r.band!=null?' · Band '+r.band:'')+'</b></div>').join(''):'Hozircha saqlangan IELTS natijalari yo‘q.';
+  try{const rows=await api('/api/ielts/history');if(box.hidden)return;
+    box.replaceChildren(...rows.map(ieltsHistoryRow));if(!rows.length)box.textContent='Hozircha saqlangan IELTS natijalari yo‘q.';
   }catch(e){box.textContent=e.message;}
 }
 async function openIelts(t){
@@ -299,15 +332,16 @@ async function openIelts(t){
     const data=await api('/api/tests/'+t.id+'/ielts');
     if(ieltsOpen!==state)return;
     state.fields=data.fields;
+    $('ieltsFrame').hidden=false;
     $('ieltsTitle').textContent=data.title;
     $('ieltsSave').hidden=!data.fields.length;$('ieltsSave').disabled=false;
-    $('ieltsResult').hidden=true;
+    $('ieltsResult').hidden=true;$('ieltsResult').replaceChildren();
     const audio=$('ieltsAudio');audio.hidden=!data.audio;
     if(data.audio)audio.src='data:'+data.audio_mime+';base64,'+data.audio;
     // The uploaded document gets an opaque origin, no app tokens/storage or network access.
     const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'">';
     const config=JSON.stringify({nonce:state.nonce,fields:state.fields});
-    const bridge='<script>(function(){const cfg='+config+';addEventListener("message",function(e){if(e.source!==parent||e.data?.nonce!==cfg.nonce||e.data?.type!=="kaiser-collect")return;const answers={};let matched=0;for(const field of cfg.fields){const nodes=[...document.getElementsByName(field)];const n=nodes[0]||document.getElementById(field);if(!n)continue;matched++;if(n.type==="radio")answers[field]=nodes.find(x=>x.checked)?.value||"";else if(n.type==="checkbox")answers[field]=nodes.filter(x=>x.checked).map(x=>x.value).join(", ");else answers[field]=String(n.value??"").slice(0,300);}parent.postMessage({type:"kaiser-answers",nonce:cfg.nonce,answers,matched},"*");});})();<\/script>';
+    const bridge='<script>(function(){const cfg='+config+';addEventListener("message",function(e){if(e.source!==parent||e.data?.nonce!==cfg.nonce||e.data?.type!=="kaiser-collect")return;const answers={};let matched=0;for(const field of cfg.fields){const nodes=[...document.getElementsByName(field)];const n=nodes[0]||document.getElementById(field);if(!n)continue;matched++;if(n.type==="radio")answers[field]=nodes.find(x=>x.checked)?.value||"";else if(n.type==="checkbox")answers[field]=nodes.filter(x=>x.checked).map(x=>x.value).join(", ");else answers[field]=String(n.value??"").slice(0,300);}parent.postMessage({type:"kaiser-answers",nonce:cfg.nonce,answers,matched},"*");});function watchResult(){const box=document.getElementById("result");if(!box)return;let sent=false;const notify=()=>{if(!sent&&box.classList.contains("show")&&box.textContent.trim()){sent=true;parent.postMessage({type:"kaiser-finished",nonce:cfg.nonce},"*")}};new MutationObserver(notify).observe(box,{attributes:true,childList:true,subtree:true,characterData:true});notify()}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",watchResult,{once:true});else watchResult();})();<\/script>';
     $('ieltsFrame').srcdoc='<!doctype html>'+policy+bridge+data.html;
     showView('ieltsPractice');
   }catch(e){if(ieltsOpen===state){ieltsOpen=null;toast(e.message);}}
@@ -319,23 +353,26 @@ function closeIelts(){
   showView('dashboard');renderTests();
 }
 $('ieltsExit').onclick=closeIelts;
-$('ieltsSave').onclick=()=>{
-  if(!ieltsOpen||ieltsOpen.pending)return;
+function finishIelts(){
+  if(!ieltsOpen||ieltsOpen.pending||ieltsOpen.submitting||ieltsOpen.saved||!ieltsOpen.fields.length)return;
   const state=ieltsOpen;state.pending=true;$('ieltsSave').disabled=true;
   $('ieltsFrame').contentWindow.postMessage({type:'kaiser-collect',nonce:state.nonce},'*');
   state.timeout=setTimeout(()=>{if(ieltsOpen===state){state.pending=false;$('ieltsSave').disabled=false;toast('HTML javoblarini o‘qib bo‘lmadi.');}},4000);
-};
+}
+$('ieltsSave').onclick=()=>{if(confirm('Testni yakunlab, javoblarni tekshirasizmi?'))finishIelts();};
 window.addEventListener('message',async e=>{
   const state=ieltsOpen;
-  if(!state||!state.pending||e.source!==$('ieltsFrame').contentWindow||e.origin!=='null'||e.data?.type!=='kaiser-answers'||e.data.nonce!==state.nonce)return;
-  clearTimeout(state.timeout);
+  if(!state||e.source!==$('ieltsFrame').contentWindow||e.origin!=='null'||e.data?.nonce!==state.nonce)return;
+  if(e.data.type==='kaiser-finished'){finishIelts();return;}
+  if(!state.pending||state.saved||state.submitting||e.data.type!=='kaiser-answers')return;
+  state.submitting=true;clearTimeout(state.timeout);
   try{
     if(e.data.matched!==state.fields.length)throw Error('HTML javob maydonlari kalitga mos emas. Faylning o‘z tekshiruv tugmasidan foydalaning.');
     const r=await api('/api/tests/'+state.id+'/ielts-result',{method:'POST',body:JSON.stringify({answers:e.data.answers})});
     if(ieltsOpen!==state)return;
-    const box=$('ieltsResult');box.hidden=false;box.textContent='Saqlangan natija: '+r.score+'/'+r.total+(r.band!=null?' · Taxminiy Band '+r.band:'');
+    state.saved=true;const box=$('ieltsResult');box.hidden=false;ieltsReviewContent(box,r);$('ieltsFrame').hidden=true;$('ieltsAudio').pause();$('ieltsAudio').hidden=true;$('ieltsSave').hidden=true;toast('Natija saqlandi');window.scrollTo(0,0);
   }catch(err){if(ieltsOpen===state){toast(err.message);$('ieltsSave').disabled=false;}}
-  finally{state.pending=false;}
+  finally{state.pending=false;state.submitting=false;}
 });
 async function unlockTest(t) {
   if (!confirm(`${t.coin_price} coin evaziga “${t.title}” testini ochasizmi?`)) return;
@@ -441,7 +478,7 @@ function showResult(r) {
     r.wrong.forEach((w) => {
       const d = document.createElement('div');
       d.className = 'wrong-item';
-      d.textContent = `${w.n}-savol · Javobingiz: ${w.given} · To‘g‘ri javob: ${w.right}`;
+      d.textContent = `${w.n}-savol · Javobingiz: ${w.given} · To‘g‘ri javob: ${w.right} · ${w.given==='—'?'Savol javobsiz qolgan.':'Javob kalitiga mos kelmagan.'}`;
       box.appendChild(d);
     });
 }
@@ -468,15 +505,16 @@ async function loadHistory() {
   const box = $('historyList');
   box.textContent = 'Yuklanmoqda...';
   try {
-    const rows = await api('/api/history');
-    box.innerHTML = rows.length
-      ? rows
-          .map(
-            (x) =>
-              `<div class="list-row"><div style="flex:1"><b>${escapeHtml(x.title)}</b><small>${fmtDate(x.started_at)} · ${x.status === 'completed' ? `${x.score}/${x.total} · ${kaiserLabel(x.score,x.total)}` : x.status === 'expired' ? 'Vaqt tugagan' : 'Davom etmoqda'}</small></div><span class="pill">${x.elapsed_seconds === null ? '—' : fmtTime(x.elapsed_seconds)}</span><span class="price-tag">+${x.coins_earned} ◈</span></div>`,
-          )
-          .join('')
-      : '<div class="empty">Hali test ishlamagansiz.</div>';
+    const [ms,ielts]=await Promise.all([api('/api/history'),api('/api/ielts/history')]);
+    const rows=[...ms.map(x=>({...x,entryType:'ms',date:x.submitted_at||x.started_at})),...ielts.map(x=>({...x,entryType:'ielts',date:x.created_at}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
+    box.replaceChildren();
+    for(const x of rows){
+      if(x.entryType==='ielts'){box.append(ieltsHistoryRow(x));continue;}
+      const row=document.createElement('div');row.className='list-row';
+      row.innerHTML=`<div style="flex:1"><b>${escapeHtml(x.title)}</b><small>${fmtDate(x.started_at)} · ${x.status==='completed'?`${x.score}/${x.total} · ${kaiserLabel(x.score,x.total)}`:x.status==='expired'?'Vaqt tugagan':'Davom etmoqda'}</small></div><span class="pill">${x.elapsed_seconds===null?'—':fmtTime(x.elapsed_seconds)}</span><span class="price-tag">+${x.coins_earned} ◈</span>`;
+      box.append(row);
+    }
+    if(!rows.length)box.textContent='Hali test ishlamagansiz.';
   } catch (e) {
     box.textContent = e.message;
   }

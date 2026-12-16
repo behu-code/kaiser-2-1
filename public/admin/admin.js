@@ -415,6 +415,7 @@ function ieltsEditor(t){
     <label>Test nomi<input name="title" required maxlength="120" value="${esc(t?.title||'')}" placeholder="Passage nomi"></label>
     ${t?'<p>HTML mazmunini almashtirish uchun yangi test yuklang. Eski natijalar saqlanadi.</p><label class="check"><input type="checkbox" name="active" '+(t.is_active?'checked':'')+'> Ilovada ko‘rsatish</label>':
     '<label>Bo‘lim<select name="section" id="ieltsAdminSection"><option value="p1">Passage 1</option><option value="p2">Passage 2</option><option value="p3">Passage 3</option><option value="mock">Mock — to‘liq test</option></select></label><label>Test turi<select name="kind" id="ieltsAdminKind"><option value="reading">Reading</option><option value="listening">Listening</option></select></label><label>HTML fayl (1 MB gacha)<input name="html" type="file" accept=".html,.htm,text/html" required></label><label>Listening audio (ixtiyoriy, 12 MB gacha)<input name="audio" type="file" accept=".mp3,.m4a,.wav,.ogg,.webm,audio/*"></label><label>Server uchun javoblar kaliti (ixtiyoriy)<textarea name="key_text" rows="5" placeholder="q1: TRUE&#10;q2: answer | alternative"></textarea></label><small>Oddiy q1/q2 kalitli HTML fayllardan tizim kalitni avtomatik aniqlashi mumkin. Boshqa fayllarda o‘z Check Answers tugmasi ishlaydi; serverga natija saqlash uchun maydon nomlari mos kalit kiriting. HTML ichidagi tashqi internet resurslari bloklanadi.</small>'}
+    <label>Javoblar tahlili (ixtiyoriy, har qatorda q1: izoh)<textarea name="explanation_text" rows="6" placeholder="q1: Matnning B paragrafida sabab tushuntirilgan.">${esc(Object.entries(t?.ielts_explanations||{}).map(([k,v])=>k+": "+v).join("\n"))}</textarea></label><small>Izohlar test yakunlangandan keyin ko‘rinadi. Izoh kiritilmagan savollar uchun javob kaliti bilan taqqoslash beriladi.</small>
     <div class="fields"><label>Vaqt (daqiqa)<input id="ieltsMinutes" type="number" name="minutes" min="1" max="1440" value="${t?Math.round(t.duration_seconds/60):20}" required></label><label>Narx (coin)<input name="price" type="number" min="0" max="100000" value="${t?.coin_price||0}" required></label></div>
     <button class="primary">Saqlash</button></form>`);
   if(!t){
@@ -422,7 +423,7 @@ function ieltsEditor(t){
     $('ieltsAdminSection').onchange=()=>{if($('ieltsAdminSection').value!=='mock')$('ieltsAdminKind').value='reading';sync();};$('ieltsAdminKind').onchange=sync;
   }
   bind('ieltsEditor',async d=>{
-    const body={title:d.title,subject:'IELTS',duration_seconds:Number(d.minutes)*60,coin_price:Number(d.price)};
+    const body={title:d.title,subject:'IELTS',duration_seconds:Number(d.minutes)*60,coin_price:Number(d.price),explanation_text:d.explanation_text||''};
     if(t){await api('tests/'+t.id,{...body,is_active:!!d.active},'PATCH');}
     else{
       if(!d.html.size||d.html.size>1024*1024)throw Error('HTML fayl 1 MB gacha bo‘lishi kerak.');
