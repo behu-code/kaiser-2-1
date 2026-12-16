@@ -285,10 +285,23 @@ async function renderShop() {
     packs.innerHTML = '<div class="empty">Keyinroq urinib ko‘ring.</div>';
   }
 }
+function kaiserScore(correct,total) {
+  const table=[0,12.4,18.1,22.3,25.6,28.3,30.6,32.6,34.3,35.8,37.2,38.9,40.5,42,43.5,44.9,46.3,47.7,49.1,50.4,51.7,53,54.3,55.6,56.9,58.1,59.3,60.5,61.6,62.55,63.42,64.2,64.97,65.21,66.1,67,67.9,68.85,69.9,70.85,71.9,73,74.2,75.5,76.9,78.4,80,81.8,83.7,85.8,88.1,90.6,93.3,96.4,99,100];
+  const x=total>0?Math.max(0,Math.min(55,55*correct/total)):0;
+  const a=Math.floor(x),b=Math.ceil(x);
+  const score=Number((table[a]+(table[b]-table[a])*(x-a)).toFixed(2));
+  const percent=score>=65?100:score>=46?70+(score-46)*30/19:score*70/46;
+  const level=score>=70?'A+':score>=65?'A':score>=60?'B+':score>=55?'B':score>=50?'C+':score>=46?'C':'Sertifikat yo‘q';
+  return {score:score.toFixed(2),percent:percent.toFixed(2),level};
+}
+function kaiserLabel(correct,total) {
+  const k=kaiserScore(correct,total);
+  return k.score+' ball · '+k.percent+'% · '+k.level;
+}
 function showResult(r) {
   showView('result');
   $('resultScore').textContent = `${r.score}/${r.total}`;
-  $('resultPercent').textContent = `${Math.round(r.percent)}%`;
+  $('resultPercent').textContent = kaiserLabel(r.score,r.total);
   $('earnedCoins').textContent = `+${r.coins_earned}`;
   $('resultMeta').textContent =
     `Sarflangan vaqt: ${fmtTime(r.elapsed_seconds)} · Global reyting: ${r.global_rank ? `#${r.global_rank}` : '—'} · Balans: ${r.coins_balance} coin`;
@@ -336,7 +349,7 @@ async function loadHistory() {
       ? rows
           .map(
             (x) =>
-              `<div class="list-row"><div style="flex:1"><b>${escapeHtml(x.title)}</b><small>${fmtDate(x.started_at)} · ${x.status === 'completed' ? `${x.score}/${x.total} (${Math.round(x.percent)}%)` : x.status === 'expired' ? 'Vaqt tugagan' : 'Davom etmoqda'}</small></div><span class="pill">${x.elapsed_seconds === null ? '—' : fmtTime(x.elapsed_seconds)}</span><span class="price-tag">+${x.coins_earned} ◈</span></div>`,
+              `<div class="list-row"><div style="flex:1"><b>${escapeHtml(x.title)}</b><small>${fmtDate(x.started_at)} · ${x.status === 'completed' ? `${x.score}/${x.total} · ${kaiserLabel(x.score,x.total)}` : x.status === 'expired' ? 'Vaqt tugagan' : 'Davom etmoqda'}</small></div><span class="pill">${x.elapsed_seconds === null ? '—' : fmtTime(x.elapsed_seconds)}</span><span class="price-tag">+${x.coins_earned} ◈</span></div>`,
           )
           .join('')
       : '<div class="empty">Hali test ishlamagansiz.</div>';
