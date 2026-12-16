@@ -12,9 +12,10 @@ let ieltsSection = 'p1';
 let ieltsOpen = null;
 const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['mock','Mock · Reading / Listening']];
 const subjects = window.KaiserSubjects;
-const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result'];
+const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay'];
 function showView(id) {
-  $('profileBtn').disabled = ['exam','ieltsPractice'].includes(id);
+  if (id !== 'gameplay' && !$('gameplay').hidden) window.KaiserArcade?.leave();
+  $('profileBtn').disabled = ['exam','ieltsPractice','gameplay'].includes(id);
   if (tg?.BackButton && tg.isVersionAtLeast?.('6.1')) {
     if (id === 'dashboard') tg.BackButton.hide();
     else tg.BackButton.show();
@@ -23,7 +24,7 @@ function showView(id) {
     const el = $(v);
     if (el) el.hidden = v !== id;
   });
-  $('bottomNav').hidden = ['exam', 'ieltsPractice', 'result'].includes(id);
+  $('bottomNav').hidden = ['exam', 'ieltsPractice', 'result', 'gameplay'].includes(id);
   document
     .querySelectorAll('.bottom-nav button')
     .forEach((b) => b.classList.toggle('active', b.dataset.view === id));
@@ -552,7 +553,8 @@ $('bottomNav').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view]');
   if (!b) return;
   const v = b.dataset.view;
-  if (v === 'leaderboard') loadLeaderboard();
+  if (v === 'games') window.KaiserArcade.openHub();
+  else if (v === 'leaderboard') loadLeaderboard();
   else if (v === 'rewards') loadRewards();
   else if (v === 'history') loadHistory();
   else if (v === 'shop') {
@@ -601,7 +603,7 @@ async function loadRewards() {
     $('coinBalance').textContent = $('statCoins').textContent = me.coins;
     const done = items.filter((x) => x.claimed).length;
     $('missionHero').innerHTML =
-      `<div><div class="eyebrow">JAMI BALANS</div><strong>◈ ${me.coins} coin</strong><p>Har bir testda birinchi yakunlangan urinish uchun 5–120 coin oling. Bo‘sh javoblar hisoblanmaydi.</p></div><div class="coinArt"><svg><use href="#crown"/></svg></div>`;
+      `<div><div class="eyebrow">JAMI BALANS</div><strong>◈ ${me.coins} coin</strong><p>Har bir testning birinchi yakunlangan urinishida darajaga qarab 2–12 coin. Arcade bilim o‘yinlari uchun kuniga jami 1 coin.</p></div><div class="coinArt"><svg><use href="#crown"/></svg></div>`;
     $('claimTotal').textContent = done + ' / ' + items.length + ' OLINDI';
     items.forEach((item, i) => {
       const ready = item.progress === item.target && !item.claimed;
@@ -637,3 +639,4 @@ async function loadRewards() {
   }
 }
 $('bonus').onclick = $('resultRewards').onclick = loadRewards;
+

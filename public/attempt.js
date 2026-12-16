@@ -313,6 +313,7 @@ $('sheetClose').onclick = () => {
   $('answerSheet').hidden = true;
 };
 function back() {
+  if (!$('gameplay').hidden) { window.KaiserArcade.openHub(); return; }
   if (ieltsOpen) { closeIelts(); return; }
   if (exam) {
     if (!$('answerSheet').hidden) $('sheetClose').click();
@@ -334,3 +335,4 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 init();
+
