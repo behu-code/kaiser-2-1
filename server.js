@@ -298,12 +298,12 @@ app.get('/api/me', requireUser, async (req, res) => {
 });
 app.get('/api/tests', requireUser, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT t.id,t.title,t.subject,t.duration_seconds,t.coin_price,
-    (SELECT count(*)::int FROM jsonb_object_keys(t.answer_key)) AS question_count,
+    `SELECT t.id,t.title,t.subject,t.duration_seconds,t.coin_price,t.ielts_section,t.ielts_kind,
+    CASE WHEN t.ielts_section IS NULL THEN (SELECT count(*)::int FROM jsonb_object_keys(t.answer_key)) ELSE (SELECT count(*)::int FROM jsonb_object_keys(COALESCE(t.ielts_key,'{}'::jsonb))) END AS question_count,
     EXISTS(SELECT 1 FROM test_attempts a WHERE a.test_id=t.id AND a.telegram_id=$1 AND a.status='in_progress'
       AND a.started_at+t.duration_seconds*interval '1 second'>NOW()) AS resumable,
     (t.coin_price=0 OR EXISTS(SELECT 1 FROM user_test_unlocks u WHERE u.telegram_id=$1 AND u.test_id=t.id)) AS unlocked
-    FROM tests t WHERE t.is_active=true AND jsonb_typeof(t.answer_key)='object' AND t.answer_key <> '{}'::jsonb ORDER BY t.id DESC`,
+    FROM tests t WHERE t.is_active=true AND jsonb_typeof(t.answer_key)='object' AND (t.answer_key <> '{}'::jsonb OR t.ielts_section IS NOT NULL) ORDER BY t.id DESC`,
     [String(req.tgUser.id)],
   );
   res.json(rows);

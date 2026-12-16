@@ -4,6 +4,14 @@ import { parseKey, validKey } from './exam.js';
 export async function upgrade(pool) {
   await pool.query(`
  ALTER TABLE tests ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_section text;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_kind text;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_html text;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_key jsonb;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_audio bytea;
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS ielts_audio_mime text;
+ CREATE TABLE IF NOT EXISTS ielts_results(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),telegram_id bigint NOT NULL REFERENCES users(telegram_id),test_id bigint NOT NULL REFERENCES tests(id),score integer NOT NULL,total integer NOT NULL,band numeric(2,1),created_at timestamptz NOT NULL DEFAULT now());
+ CREATE INDEX IF NOT EXISTS idx_ielts_results_user ON ielts_results(telegram_id,created_at DESC);
  ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text;
  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false;
  CREATE TABLE IF NOT EXISTS kaiser_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), stars boolean NOT NULL);
@@ -131,6 +139,42 @@ export async function refund(pool, p) {
       );
   });
 }
+// IELTS answer keys remain separate from National Certificate tests and rewards.
+function ieltsKey(text) {
+  const out = Object.create(null);
+  if (!String(text||'').trim()) return null;
+  for (const line of String(text).split(/\r?\n/)) {
+    if(!line.trim()) continue;
+    const m=line.match(/^\s*([A-Za-z][A-Za-z0-9_-]{0,39}|\d{1,3})\s*[:.)]\s*(.+)$/);
+    if(!m) fail(400,'IELTS kaliti: har qatorda q1: answer yoki 1. answer.');
+    const field=/^\d+$/.test(m[1])?'q'+m[1]:m[1];
+    const alternatives=m[2].split('|').map(v=>v.trim());
+    if(Object.hasOwn(out,field)||alternatives.some(v=>!v||v.length>150)||Object.keys(out).length>=40) fail(400,'IELTS javob kalitini tekshiring (1–40 ta).');
+    out[field]=alternatives;
+  }
+  return Object.keys(out).length?out:null;
+}
+function inferIeltsKey(html) {
+  // Only a literal string-valued q-number map, never evaluate uploaded JS.
+  const match=html.match(/\b(?:const|let|var)\s+(?:key|correctAnswers|answerKey)\s*=\s*\{([^{}]{1,12000})\}\s*;?/);
+  if(!match) return null;
+  const out=Object.create(null);
+  const pieces=match[1].trim().replace(/,\s*$/,'').split(',');
+  if(pieces.length<1||pieces.length>40) return null;
+  for(const entry of pieces) {
+    const m=entry.match(/^\s*["']?(q\d{1,3})["']?\s*:\s*(["'])([^"'\\]{1,150})\2\s*$/);
+    if(!m||Object.hasOwn(out,m[1]))return null;
+    out[m[1]]=[m[3]];
+  }
+  return out;
+}
+function ieltsBand(score,total,section,kind) {
+  if(section!=='mock'||total!==40)return null;
+  const ranges=kind==='listening'?[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1],[0,0]]:
+    [[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1],[0,0]];
+  return ranges.find(([n])=>score>=n)[1];
+}
+const ieltsNorm=v=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 export function platform({
   app,
   pool,
@@ -143,6 +187,31 @@ export function platform({
   packages,
 }) {
   const uid = (req) => String(req.tgUser.id);
+  async function availableIelts(req) {
+    const t=await one(pool,`SELECT t.id,t.title,t.ielts_section,t.ielts_kind,t.ielts_html,t.ielts_key,t.ielts_audio,t.ielts_audio_mime,
+      (t.coin_price=0 OR EXISTS(SELECT 1 FROM user_test_unlocks u WHERE u.telegram_id=$2 AND u.test_id=t.id)) AS unlocked
+      FROM tests t WHERE t.id=$1 AND t.is_active AND t.ielts_section IS NOT NULL`,[req.params.id,uid(req)]);
+    if(!t)fail(404,'IELTS testi topilmadi.');
+    if(!t.unlocked)fail(403,'Avval testni coin bilan oching.');
+    return t;
+  }
+  app.get('/api/tests/:id/ielts',requireUser,async(req,res)=>{
+    const t=await availableIelts(req);
+    res.json({id:t.id,title:t.title,section:t.ielts_section,kind:t.ielts_kind,html:t.ielts_html,fields:Object.keys(t.ielts_key||{}),audio:t.ielts_audio?.toString('base64')||null,audio_mime:t.ielts_audio_mime});
+  });
+  app.post('/api/tests/:id/ielts-result',requireUser,async(req,res)=>{
+    const t=await availableIelts(req),key=t.ielts_key,answers=req.body?.answers;
+    if(!key||!answers||typeof answers!=='object'||Array.isArray(answers))fail(400,'Server javob kaliti yoki javoblar yo‘q.');
+    if(Object.keys(answers).length>40||Object.entries(answers).some(([k,v])=>!Object.hasOwn(key,k)||typeof v!=='string'||v.length>300))fail(400,'IELTS javoblari formati noto‘g‘ri.');
+    const total=Object.keys(key).length;
+    const score=Object.entries(key).filter(([k,alts])=>alts.some(a=>ieltsNorm(a)===ieltsNorm(answers[k]))).length;
+    const band=ieltsBand(score,total,t.ielts_section,t.ielts_kind);
+    const result=await one(pool,'INSERT INTO ielts_results(telegram_id,test_id,score,total,band) VALUES($1,$2,$3,$4,$5) RETURNING score,total,band,created_at',[uid(req),t.id,score,total,band]);
+    res.json(result);
+  });
+  app.get('/api/ielts/history',requireUser,async(req,res)=>{
+    res.json((await pool.query('SELECT r.score,r.total,r.band,r.created_at,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC LIMIT 100',[uid(req)])).rows);
+  });
   app.get('/api/rewards', requireUser, async (req, res) => res.json(await rewards(pool, uid(req))));
   app.post('/api/rewards/:key/claim', requireUser, async (req, res) => {
     const id = uid(req);
@@ -209,7 +278,7 @@ export function platform({
       .rows;
     const counts = await one(
       pool,
-      `SELECT (SELECT count(*) FROM users) users,(SELECT count(*) FROM tests WHERE is_active AND answer_key<>'{}'::jsonb) tests, count(*) attempts, round(avg(percent),1) average, (SELECT count(*) FROM payment_support WHERE NOT closed) tickets FROM test_attempts WHERE status='completed'`,
+      `SELECT (SELECT count(*) FROM users) users,(SELECT count(*) FROM tests WHERE is_active AND (answer_key<>'{}'::jsonb OR ielts_section IS NOT NULL)) tests, count(*) attempts, round(avg(percent),1) average, (SELECT count(*) FROM payment_support WHERE NOT closed) tickets FROM test_attempts WHERE status='completed'`,
     );
     res.json({ ...counts, days, recent });
   });
@@ -292,8 +361,8 @@ export function platform({
   app.get('/api/admin/tests', async (req, res) => {
     res.json(
       (
-        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,
- (SELECT count(*) FROM jsonb_object_keys(answer_key)) questions,(SELECT count(*) FROM test_attempts a WHERE a.test_id=t.id AND status='completed') attempts
+        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,ielts_section,ielts_kind,ielts_audio IS NOT NULL AS has_audio,
+ CASE WHEN ielts_section IS NULL THEN (SELECT count(*) FROM jsonb_object_keys(answer_key)) ELSE (SELECT count(*) FROM jsonb_object_keys(COALESCE(ielts_key,'{}'::jsonb))) END questions,(SELECT count(*) FROM test_attempts a WHERE a.test_id=t.id AND status='completed') + (SELECT count(*) FROM ielts_results r WHERE r.test_id=t.id) attempts
  FROM tests t ORDER BY id DESC`)
       ).rows,
     );
@@ -313,6 +382,26 @@ export function platform({
       fail(400, 'Test nomi, fan, vaqt yoki narx noto‘g‘ri.');
     return [title.trim(), subject.trim(), duration_seconds, coin_price];
   }
+  app.post('/api/admin/ielts',async(req,res)=>{
+    const body=req.body||{},values=metadata({...body,subject:'IELTS'}),section=body.section,kind=body.kind;
+    if(!['p1','p2','p3','mock'].includes(section)||!['reading','listening'].includes(kind)||(kind==='listening'&&section!=='mock'))fail(400,'IELTS bo‘limini tekshiring.');
+    const html=body.html;
+    if(typeof html!=='string'||Buffer.byteLength(html)>1024*1024||!/<(?:html|body|main|section|div|form|script)\b/i.test(html))fail(400,'HTML faylni tekshiring (1 MB gacha).');
+    const key=ieltsKey(body.key_text)||inferIeltsKey(html);
+    let audio=null,mime=null;
+    if(body.audio_base64){
+      if(typeof body.audio_base64!=='string'||!['audio/mpeg','audio/mp4','audio/wav','audio/ogg','audio/webm'].includes(body.audio_mime))fail(400,'Audio format mos emas.');
+      audio=Buffer.from(body.audio_base64,'base64');
+      if(!audio.length||audio.length>12*1024*1024)fail(413,'Audio 12 MB dan oshmasligi kerak.');
+      mime=body.audio_mime;
+    }
+    res.json(await transaction(pool,async c=>{
+      const t=await one(c,`INSERT INTO tests(title,subject,duration_seconds,coin_price,answer_key,ielts_section,ielts_kind,ielts_html,ielts_key,ielts_audio,ielts_audio_mime)
+        VALUES($1,$2,$3,$4,'{}'::jsonb,$5,$6,$7,$8,$9,$10) RETURNING id,title`,[...values,section,kind,html,key?JSON.stringify(key):null,audio,mime]);
+      await audit(c,ADMIN_ID,'IELTS HTML yuklandi',t.title);
+      return {...t,question_count:Object.keys(key||{}).length};
+    }));
+  });
   app.post('/api/admin/key', async (req, res) => {
     const key = parseKey(name(req.body?.key_text, 100000));
     if (!validKey(key)) fail(400, 'Kalitni tekshiring. Har qatorga savol raqami va javobini kiriting.');
@@ -362,9 +451,10 @@ export function platform({
       if (!validKey(key)) fail(400, 'Javob kaliti noto‘g‘ri.');
     }
     res.json(await transaction(pool, async (c) => {
-      const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key FROM tests WHERE id=$1 FOR UPDATE', [id]);
+      const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key,ielts_section FROM tests WHERE id=$1 FOR UPDATE', [id]);
       if (!t) fail(404, 'Test topilmadi.');
-      if (active && !validKey(key || t.answer_key)) fail(409, 'Avval javob kalitini kiriting.');
+      if(t.ielts_section && (replacePdf||replaceKey||values[1]!=='IELTS'))fail(400,'IELTS HTML mazmunini almashtirish uchun yangi IELTS test yuklang.');
+      if (active && !t.ielts_section && !validKey(key || t.answer_key)) fail(409, 'Avval javob kalitini kiriting.');
       if (!active || replacePdf || replaceKey || values[2] !== t.duration_seconds || values[3] !== t.coin_price)
         await ensureNoLiveAttempts(c, id, t.duration_seconds);
       if (replacePdf || replaceKey) {

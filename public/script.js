@@ -8,10 +8,13 @@ let currentUser = null,
   isAdmin = false;
 let testsCache = [];
 let selectedSubject = null;
+let ieltsSection = 'p1';
+let ieltsOpen = null;
+const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['mock','Mock · Reading / Listening']];
 const subjects = window.KaiserSubjects;
-const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'result'];
+const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result'];
 function showView(id) {
-  $('profileBtn').disabled = id === 'exam';
+  $('profileBtn').disabled = ['exam','ieltsPractice'].includes(id);
   if (tg?.BackButton && tg.isVersionAtLeast?.('6.1')) {
     if (id === 'dashboard') tg.BackButton.hide();
     else tg.BackButton.show();
@@ -20,7 +23,7 @@ function showView(id) {
     const el = $(v);
     if (el) el.hidden = v !== id;
   });
-  $('bottomNav').hidden = ['exam', 'result'].includes(id);
+  $('bottomNav').hidden = ['exam', 'ieltsPractice', 'result'].includes(id);
   document
     .querySelectorAll('.bottom-nav button')
     .forEach((b) => b.classList.toggle('active', b.dataset.view === id));
@@ -234,9 +237,22 @@ function renderTests() {
   const catalog = subjects.list(testsCache);
   const selected = catalog.find(item => item.key === selectedSubject);
   $('subjectTests').hidden = !selected;
-  if (!selected) { $('totalTests').textContent = ''; return; }
+  if (!selected) { $('totalTests').textContent = ''; $('ieltsSections').hidden=true; $('ieltsHistory').hidden=true; return; }
   $('selectedSubjectTitle').textContent = selected.name + ' testlari';
-  const subjectTests = testsCache.filter(t => subjects.key(t.subject) === selectedSubject);
+  const isIelts=selectedSubject===subjects.key('IELTS');
+  $('ieltsSections').hidden=!isIelts;
+  $('ieltsHistory').hidden=true;
+  const allSubjectTests=testsCache.filter(t => subjects.key(t.subject) === selectedSubject);
+  if(isIelts) {
+    const group=$('ieltsSections');group.replaceChildren();
+    for(const [key,label] of ieltsSections){
+      const b=document.createElement('button');b.type='button';b.className='ielts-tab';b.setAttribute('aria-pressed',String(key===ieltsSection));
+      b.textContent=label+' · '+allSubjectTests.filter(t=>(t.ielts_section||'mock')===key).length;
+      b.onclick=()=>{ieltsSection=key;$('search').value='';$('filter').value='all';renderTests();};group.append(b);
+    }
+    const history=document.createElement('button');history.type='button';history.className='ielts-tab';history.textContent='IELTS natijalarim';history.onclick=loadIeltsHistory;group.append(history);
+  }
+  const subjectTests=isIelts?allSubjectTests.filter(t=>(t.ielts_section||'mock')===ieltsSection):allSubjectTests;
   const tests = subjectTests
     .filter(
       (t) =>
@@ -261,14 +277,66 @@ function renderTests() {
     const card = document.createElement('article');
     card.className = 'test-card' + (t.resumable ? ' resume' : '');
     card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(subjects.canonical(t.subject))}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
- <h4>${escapeHtml(t.title)}</h4><p>${t.question_count} ta savol · ${Math.round(t.duration_seconds / 60)} daqiqa</p>
+ <h4>${escapeHtml(t.title)}</h4><p>${t.ielts_section ? (t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML'+(t.question_count?' · '+t.question_count+' ta savol':'') : t.question_count+' ta savol'} · ${Math.round(t.duration_seconds / 60)} daqiqa</p>
  <button class="primary-btn full">${t.unlocked ? (t.resumable ? 'Davom ettirish' : 'Testni boshlash') : `${t.coin_price} coin bilan ochish`} <span aria-hidden="true">→</span></button>`;
-    card.querySelector('button').onclick = () => (t.unlocked ? startTest(t) : unlockTest(t));
+    card.querySelector('button').onclick = () => (t.unlocked ? (t.ielts_section?openIelts(t):startTest(t)) : unlockTest(t));
     box.appendChild(card);
   });
 }
 $('search').oninput = renderTests;
 $('filter').onchange = renderTests;
+async function loadIeltsHistory(){
+  const box=$('ieltsHistory');box.hidden=false;box.textContent='Yuklanmoqda…';
+  try{const rows=await api('/api/ielts/history');
+    if(box.hidden)return;
+    box.innerHTML=rows.length?rows.map(r=>'<div class="list-row"><div><b>'+escapeHtml(r.title)+'</b><small>'+fmtDate(r.created_at)+'</small></div><b>'+r.score+'/'+r.total+(r.band!=null?' · Band '+r.band:'')+'</b></div>').join(''):'Hozircha saqlangan IELTS natijalari yo‘q.';
+  }catch(e){box.textContent=e.message;}
+}
+async function openIelts(t){
+  if(ieltsOpen)return;
+  const state={id:t.id,nonce:crypto.randomUUID(),fields:[],pending:false};ieltsOpen=state;
+  try{
+    const data=await api('/api/tests/'+t.id+'/ielts');
+    if(ieltsOpen!==state)return;
+    state.fields=data.fields;
+    $('ieltsTitle').textContent=data.title;
+    $('ieltsSave').hidden=!data.fields.length;$('ieltsSave').disabled=false;
+    $('ieltsResult').hidden=true;
+    const audio=$('ieltsAudio');audio.hidden=!data.audio;
+    if(data.audio)audio.src='data:'+data.audio_mime+';base64,'+data.audio;
+    // The uploaded document gets an opaque origin, no app tokens/storage or network access.
+    const policy='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'">';
+    const config=JSON.stringify({nonce:state.nonce,fields:state.fields});
+    const bridge='<script>(function(){const cfg='+config+';addEventListener("message",function(e){if(e.source!==parent||e.data?.nonce!==cfg.nonce||e.data?.type!=="kaiser-collect")return;const answers={};let matched=0;for(const field of cfg.fields){const nodes=[...document.getElementsByName(field)];const n=nodes[0]||document.getElementById(field);if(!n)continue;matched++;if(n.type==="radio")answers[field]=nodes.find(x=>x.checked)?.value||"";else if(n.type==="checkbox")answers[field]=nodes.filter(x=>x.checked).map(x=>x.value).join(", ");else answers[field]=String(n.value??"").slice(0,300);}parent.postMessage({type:"kaiser-answers",nonce:cfg.nonce,answers,matched},"*");});})();<\/script>';
+    $('ieltsFrame').srcdoc='<!doctype html>'+policy+bridge+data.html;
+    showView('ieltsPractice');
+  }catch(e){if(ieltsOpen===state){ieltsOpen=null;toast(e.message);}}
+}
+function closeIelts(){
+  if(!ieltsOpen)return;
+  clearTimeout(ieltsOpen.timeout);ieltsOpen=null;
+  $('ieltsFrame').srcdoc='';const a=$('ieltsAudio');a.pause();a.removeAttribute('src');a.load();
+  showView('dashboard');renderTests();
+}
+$('ieltsExit').onclick=closeIelts;
+$('ieltsSave').onclick=()=>{
+  if(!ieltsOpen||ieltsOpen.pending)return;
+  const state=ieltsOpen;state.pending=true;$('ieltsSave').disabled=true;
+  $('ieltsFrame').contentWindow.postMessage({type:'kaiser-collect',nonce:state.nonce},'*');
+  state.timeout=setTimeout(()=>{if(ieltsOpen===state){state.pending=false;$('ieltsSave').disabled=false;toast('HTML javoblarini o‘qib bo‘lmadi.');}},4000);
+};
+window.addEventListener('message',async e=>{
+  const state=ieltsOpen;
+  if(!state||!state.pending||e.source!==$('ieltsFrame').contentWindow||e.origin!=='null'||e.data?.type!=='kaiser-answers'||e.data.nonce!==state.nonce)return;
+  clearTimeout(state.timeout);
+  try{
+    if(e.data.matched!==state.fields.length)throw Error('HTML javob maydonlari kalitga mos emas. Faylning o‘z tekshiruv tugmasidan foydalaning.');
+    const r=await api('/api/tests/'+state.id+'/ielts-result',{method:'POST',body:JSON.stringify({answers:e.data.answers})});
+    if(ieltsOpen!==state)return;
+    const box=$('ieltsResult');box.hidden=false;box.textContent='Saqlangan natija: '+r.score+'/'+r.total+(r.band!=null?' · Taxminiy Band '+r.band:'');
+  }catch(err){if(ieltsOpen===state){toast(err.message);$('ieltsSave').disabled=false;}}
+  finally{state.pending=false;}
+});
 async function unlockTest(t) {
   if (!confirm(`${t.coin_price} coin evaziga “${t.title}” testini ochasizmi?`)) return;
   try {

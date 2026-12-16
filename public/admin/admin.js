@@ -300,8 +300,8 @@ function tests(data) {
     $('rows').innerHTML = table(
       ['Test', 'Savol', 'Daqiqa', 'Narx', 'Yakunlangan', ''],
       shown.map((t) => [
-        `<b>${esc(t.title)}</b><small>${esc(t.subject)} · ${t.has_pdf ? 'PDF' : 'Kalit'}</small>`,
-        Number(t.questions) || 'Kalit kutilmoqda',
+        `<b>${esc(t.title)}</b><small>${esc(t.subject)} · ${t.ielts_section ? 'HTML · '+esc(t.ielts_section)+' · '+esc(t.ielts_kind) : t.has_pdf ? 'PDF' : 'Kalit'}</small>`,
+        Number(t.questions) || (t.ielts_section?'HTML ichida':'Kalit kutilmoqda'),
         Math.round(t.duration_seconds / 60),
         t.coin_price ? money(t.coin_price) + ' coin' : 'Bepul',
         t.attempts,
@@ -327,8 +327,9 @@ function tests(data) {
   $('find').oninput = $('archive').onchange = $('deleted').onchange = draw;
   draw();
 }
-$('add').onclick = () => editor();
+$('add').onclick = () => {open('<h2>Test yuklash</h2><div class="line"><button id="pdfChoice" class="primary">PDF / Milliy sertifikat</button><button id="htmlChoice" class="primary">IELTS HTML</button></div>');$('pdfChoice').onclick=()=>{modal.close();editor();};$('htmlChoice').onclick=()=>{modal.close();ieltsEditor();};};
 function editor(t) {
+  if(t?.ielts_section)return ieltsEditor(t);
   open(`<h2>${t ? 'Testni tahrirlash' : 'Test yuklash'}</h2><form id="editor">
  <label>Test nomi<input required name="title" maxlength="120" value="${esc(t?.title)}" placeholder="Algebra · 01"></label>
  <label>Fan<input required name="subject" maxlength="50" list="subjects" value="${esc(t?.subject || 'Matematika')}"></label><datalist id="subjects">${window.KaiserSubjects.list().map(item => `<option value="${esc(item.name)}"></option>`).join('')}</datalist><small>Ro‘yxatdan fan tanlang yoki yangi fan nomini kiriting.</small>
@@ -407,6 +408,34 @@ function editor(t) {
     modal.close();
     toast(t ? 'Test saqlandi' : 'Test e’lon qilindi');
     navigate('tests');
+  });
+}
+function ieltsEditor(t){
+  open(`<h2>${t?'IELTS testini tahrirlash':'IELTS HTML yuklash'}</h2><form id="ieltsEditor">
+    <label>Test nomi<input name="title" required maxlength="120" value="${esc(t?.title||'')}" placeholder="Passage nomi"></label>
+    ${t?'<p>HTML mazmunini almashtirish uchun yangi test yuklang. Eski natijalar saqlanadi.</p><label class="check"><input type="checkbox" name="active" '+(t.is_active?'checked':'')+'> Ilovada ko‘rsatish</label>':
+    '<label>Bo‘lim<select name="section" id="ieltsAdminSection"><option value="p1">Passage 1</option><option value="p2">Passage 2</option><option value="p3">Passage 3</option><option value="mock">Mock — to‘liq test</option></select></label><label>Test turi<select name="kind" id="ieltsAdminKind"><option value="reading">Reading</option><option value="listening">Listening</option></select></label><label>HTML fayl (1 MB gacha)<input name="html" type="file" accept=".html,.htm,text/html" required></label><label>Listening audio (ixtiyoriy, 12 MB gacha)<input name="audio" type="file" accept=".mp3,.m4a,.wav,.ogg,.webm,audio/*"></label><label>Server uchun javoblar kaliti (ixtiyoriy)<textarea name="key_text" rows="5" placeholder="q1: TRUE&#10;q2: answer | alternative"></textarea></label><small>Oddiy q1/q2 kalitli HTML fayllardan tizim kalitni avtomatik aniqlashi mumkin. Boshqa fayllarda o‘z Check Answers tugmasi ishlaydi; serverga natija saqlash uchun maydon nomlari mos kalit kiriting. HTML ichidagi tashqi internet resurslari bloklanadi.</small>'}
+    <div class="fields"><label>Vaqt (daqiqa)<input id="ieltsMinutes" type="number" name="minutes" min="1" max="1440" value="${t?Math.round(t.duration_seconds/60):20}" required></label><label>Narx (coin)<input name="price" type="number" min="0" max="100000" value="${t?.coin_price||0}" required></label></div>
+    <button class="primary">Saqlash</button></form>`);
+  if(!t){
+    const sync=()=>{const section=$('ieltsAdminSection'),kind=$('ieltsAdminKind');if(kind.value==='listening')section.value='mock';$('ieltsMinutes').value=section.value==='mock'?(kind.value==='listening'?40:60):20;};
+    $('ieltsAdminSection').onchange=()=>{if($('ieltsAdminSection').value!=='mock')$('ieltsAdminKind').value='reading';sync();};$('ieltsAdminKind').onchange=sync;
+  }
+  bind('ieltsEditor',async d=>{
+    const body={title:d.title,subject:'IELTS',duration_seconds:Number(d.minutes)*60,coin_price:Number(d.price)};
+    if(t){await api('tests/'+t.id,{...body,is_active:!!d.active},'PATCH');}
+    else{
+      if(!d.html.size||d.html.size>1024*1024)throw Error('HTML fayl 1 MB gacha bo‘lishi kerak.');
+      body.html=await d.html.text();body.section=d.section;body.kind=d.kind;body.key_text=d.key_text;
+      if(d.audio.size){
+        if(d.audio.size>12*1024*1024)throw Error('Audio 12 MB dan katta.');
+        const mime={'mp3':'audio/mpeg','m4a':'audio/mp4','wav':'audio/wav','ogg':'audio/ogg','webm':'audio/webm'}[d.audio.name.split('.').pop().toLowerCase()];
+        if(!mime)throw Error('MP3, M4A, WAV, OGG yoki WEBM fayl tanlang.');
+        body.audio_mime=mime;body.audio_base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Audio o‘qilmadi.'));reader.readAsDataURL(d.audio);});
+      }
+      const r=await api('ielts',body);toast(r.question_count?'IELTS yuklandi · '+r.question_count+' ta javob kaliti':'IELTS yuklandi · HTML ichida tekshiriladi');
+    }
+    modal.close();await navigate('tests');
   });
 }
 function stars(d) {

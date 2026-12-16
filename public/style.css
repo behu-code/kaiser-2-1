@@ -1299,3 +1299,11 @@ progress {
 @media(max-width:650px){.subject-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.subject-card{padding:10px;min-height:76px;gap:8px}.subject-icon{flex-basis:34px;height:36px;font-size:20px;border-radius:10px}.subject-copy strong{font-size:12px}.subject-copy small{font-size:11px}.subject-arrow{font-size:18px}.subject-heading h3{font-size:18px}}
 @media(max-width:350px){.subject-card{gap:6px;padding:8px}.subject-icon{flex-basis:28px;height:30px;font-size:17px}.subject-arrow{display:none}.subject-copy strong{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.subject-card{transition:none}}
+
+.ielts-sections:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 12px}
+.ielts-tab{border:1px solid #314661;border-radius:12px;background:#17263c;color:#e4f0ff;padding:13px;text-align:left;font-weight:700;font-size:13px}
+.ielts-tab[aria-pressed="true"]{border-color:#6bc5ff;background:#21476a;color:white}
+.ielts-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.ielts-head h3{flex:1;min-width:100px;margin:0;font-size:15px;overflow-wrap:anywhere}.ielts-head .secondary-btn{margin:0}.ielts-head button{font-size:13px}
+#ieltsFrame{width:100%;height:calc(100dvh - 175px);min-height:380px;background:#fff;border:1px solid #293b55;border-radius:12px}
+#ieltsAudio:not([hidden]){width:100%;margin:0 0 14px}#ieltsResult:not([hidden]){padding:12px;margin-bottom:10px;color:#9ae9c3}
+#ieltsHistory:not([hidden]){padding:12px;margin-bottom:12px} .subject-rose .subject-icon{font-size:14px}

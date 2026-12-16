@@ -9,6 +9,7 @@
     {name:'Ona tili va adabiyot', glyph:'Aa', accent:'rose', aliases:['ona tili','ona tili va adabiyoti','o‘zbek tili','uzbek language','o‘zbek tili va adabiyoti']},
     {name:'Biologiya', glyph:'🧬', accent:'teal', aliases:['biology','биология']},
     {name:'Ingliz tili', glyph:'EN', accent:'sky', aliases:['english','english language','ingliz','ingliz tili milliy sertifikat']},
+    {name:'IELTS', glyph:'IELTS', accent:'rose', aliases:[]},
     {name:'SAT Math', glyph:'SAT', accent:'indigo', aliases:['sat matematika','sat mathematics','sat math mock']},
   ];
   const normalize = value => String(value ?? '').normalize('NFKC').trim().toLowerCase().replace(/[‘’ʻʼ`´]/g,"'").replace(/\s+/g,' ');

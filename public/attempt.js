@@ -313,6 +313,7 @@ $('sheetClose').onclick = () => {
   $('answerSheet').hidden = true;
 };
 function back() {
+  if (ieltsOpen) { closeIelts(); return; }
   if (exam) {
     if (!$('answerSheet').hidden) $('sheetClose').click();
     else exitExam();
