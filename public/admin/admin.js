@@ -1,0 +1,482 @@
+const $ = (id) => document.getElementById(id),
+  tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+const key = 'kaiser_admin',
+  modal = $('modal'),
+  box = $('content');
+let token = sessionStorage.getItem(key) || localStorage.getItem('kaiser_session_v2') || '',
+  page = 'home',
+  generation = 0;
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const date = (d) =>
+  d
+    ? new Intl.DateTimeFormat('uz-UZ', {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Tashkent',
+      }).format(new Date(d))
+    : '—';
+const money = (n) => Number(n).toLocaleString('fr-FR');
+const person = (u) =>
+  esc(u.display_name || [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Foydalanuvchi');
+const idline = (u) =>
+  `<b>${person(u)}</b><small>${u.username ? '@' + esc(u.username) + ' · ' : ''}${u.telegram_id}</small>`;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => ($('toast').hidden = true), 3300);
+}
+function gate(message = '') {
+  $('toast').hidden = true;
+  modal.close();
+  $('gate').hidden = false;
+  $('layout').hidden = true;
+  $('loginError').textContent = message;
+}
+async function api(path, data, method = data ? 'POST' : 'GET') {
+  const headers = { 'Content-Type': 'application/json' };
+  if (tg?.initData) headers['x-telegram-init-data'] = tg.initData;
+  else if (token) headers.Authorization = 'Bearer ' + token;
+  const response = await fetch('/api/admin/' + path, { headers, method, body: JSON.stringify(data) });
+  const r = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message =
+      response.status === 403
+        ? 'Faqat administrator kirishi mumkin.'
+        : r.error || 'So‘rov bajarilmadi. Qayta urinib ko‘ring.';
+    if ([401, 403].includes(response.status)) gate(message);
+    throw Error(message);
+  }
+  return r;
+}
+function table(labels, rows, empty = 'Hozircha ma’lumot yo‘q.') {
+  return rows.length
+    ? `<div class="panel table"><table><thead><tr>${labels.map((v) => '<th>' + v + '</th>').join('')}</tr></thead><tbody>${rows.map((row) => '<tr>' + row.map((v, index) => '<td data-label="' + labels[index] + '">' + v + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`
+    : '<div class="panel empty">' + empty + '</div>';
+}
+function metric(icon, label, value) {
+  return `<div class="panel metric"><div class="tools"><small>${label}</small><svg><use href="#${icon}"/></svg></div><strong>${value}</strong></div>`;
+}
+function lines(items, empty = 'Hozircha yozuv yo‘q.') {
+  return (
+    items
+      .map(
+        ([title, note, right]) =>
+          `<div class="line"><div><b>${esc(title)}</b><small>${esc(note)}</small></div>${right}</div>`,
+      )
+      .join('') || '<p>' + empty + '</p>'
+  );
+}
+function open(html) {
+  $('err').textContent = '';
+  $('detail').innerHTML = html;
+  modal.showModal();
+  modal.scrollTop = 0;
+}
+function bind(form, send) {
+  $(form).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget,
+      button = e.submitter || f.querySelector('button.primary');
+    button.disabled = true;
+    $('err').textContent = '';
+    try {
+      await send(Object.fromEntries(new FormData(f)), f);
+    } catch (error) {
+      $('err').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+$('close').onclick = () => modal.close();
+$('logout').onclick = () => {
+  token = '';
+  generation++;
+  sessionStorage.removeItem(key);
+  sessionStorage.removeItem('kaiser_admin_return');
+  localStorage.removeItem('kaiser_session_v2');
+  box.replaceChildren();
+  $('detail').replaceChildren();
+  $('code').value = '';
+  gate();
+  if (tg?.initData) tg.close();
+};
+$('signin').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('login', { code: $('code').value.trim() });
+    token = r.token;
+    sessionStorage.setItem(key, token);
+    $('code').value = '';
+    await navigate('home');
+  } catch (error) {
+    gate(error.message);
+  }
+};
+const titles = {
+  home: 'Umumiy holat',
+  people: 'Profillar',
+  tests: 'Testlar',
+  results: 'Natijalar',
+  stars: 'Telegram Stars',
+};
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => navigate(b.dataset.page)));
+async function navigate(next) {
+  const run = ++generation;
+  page = next;
+  document
+    .querySelectorAll('nav button')
+    .forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  $('title').textContent = titles[page];
+  box.innerHTML = '<p>Yuklanmoqda…</p>';
+  window.scrollTo(0, 0);
+  try {
+    const data = await api(
+      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales' }[next],
+    );
+    if (run !== generation) return;
+    $('gate').hidden = true;
+    $('layout').hidden = false;
+    ({ home, people, tests, results, stars })[next](data);
+  } catch (e) {
+    if (run === generation) {
+      box.textContent = e.message;
+      if ($('layout').hidden) gate(e.message);
+    }
+  }
+}
+function home(d) {
+  const peak = Math.max(1, ...d.days.map((x) => x.total));
+  box.innerHTML = `<div class="metrics">${metric('group', 'Foydalanuvchilar', money(d.users))}${metric('file', 'Faol testlar', money(d.tests))}${metric('stats', 'Yakunlangan', money(d.attempts))}${metric('star', 'O‘rtacha natija', d.average === null ? '—' : d.average + '%')}</div>
+ <div class="split"><section class="panel"><h2>Yakunlangan testlar</h2><small>Oxirgi 7 kun · Toshkent vaqti</small><div class="chart">${d.days.map((x) => `<div class="bar">${x.total}<i style="height:${(x.total * 72) / peak}%"></i><small>${x.day}</small></div>`).join('')}</div></section>
+ <section class="panel"><h2>Tezkor amallar</h2>${lines([
+   ['Testlar bazasi', 'Yuklash va tahrirlash', '<button data-go="tests">Testlar →</button>'],
+   ['Foydalanuvchilar', 'Profil va coin balansi', '<button data-go="people">Profillar →</button>'],
+   ['To‘lovlar', d.tickets + ' ta ochiq murojaat', '<button data-go="stars">Stars →</button>'],
+ ])}</section></div>
+ <section class="panel space"><h2>So‘nggi o‘zgarishlar</h2>${lines(
+   d.recent.map((r) => [r.action, r.ref, '<small>' + date(r.created_at) + '</small>']),
+   'Bu yerda admin bajargan amallar ko‘rinadi.',
+ )}</section>`;
+  box.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => navigate(b.dataset.go)));
+}
+const profileButton = (id) => `<button data-id="${id}">Profil →</button>`;
+function profileLinks() {
+  box
+    .querySelectorAll('[data-id]')
+    .forEach((b) => (b.onclick = () => profile(b.dataset.id).catch((e) => toast(e.message))));
+}
+function people(data) {
+  box.innerHTML = `<div class="tools"><input aria-label="Profil izlash" id="find" type="search" maxlength="100" placeholder="Ism, @username yoki Telegram ID"><label class="check"><input type="checkbox" id="blocked"> Faqat bloklanganlar</label></div><div id="adminUsers"></div>`;
+  let serial = 0,
+    timer;
+  const draw = (d) => {
+    $('adminUsers').innerHTML =
+      table(
+        ['Foydalanuvchi', 'Holat', 'Coin', 'Test', 'Oxirgi tashrif', ''],
+        d.rows.map((u) => [
+          idline(u),
+          u.is_blocked ? '<span class="chip warn">Bloklangan</span>' : '<span class="chip">Faol</span>',
+          money(u.coins),
+          u.attempts,
+          date(u.last_seen_at),
+          profileButton(u.telegram_id),
+        ]),
+        'Profil topilmadi.',
+      ) +
+      `<div class="tools space"><small>Jami ${d.total} ta · ${d.page + 1}-sahifa</small><div><button id="prev" ${d.page === 0 ? 'disabled' : ''}>←</button> <button id="next" ${(d.page + 1) * 25 >= d.total ? 'disabled' : ''}>→</button></div></div>`;
+    profileLinks();
+    $('prev').onclick = () => load(d.page - 1);
+    $('next').onclick = () => load(d.page + 1);
+  };
+  const run = generation;
+  async function load(n = 0) {
+    if (run !== generation) return;
+    const index = ++serial;
+    try {
+      const result = await api(
+        'profiles?' +
+          new URLSearchParams({ page: n, q: $('find').value, blocked: $('blocked').checked ? 1 : 0 }),
+      );
+      if (index === serial && run === generation) draw(result);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  $('find').oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => load(), 250);
+  };
+  $('blocked').onchange = () => load();
+  draw(data);
+}
+async function profile(id) {
+  const u = await api('profiles/' + id);
+  const request_id = crypto.randomUUID();
+  open(`<h2>Profilni boshqarish</h2>${idline(u)}<p>Ro‘yxatdan o‘tgan kun · ${date(u.created_at)}<br>Balans · <b class="gold">${money(u.coins)} coin</b></p>
+ <form id="profileForm">
+ <label>Ilovada ko‘rinadigan ism<input name="alias" maxlength="50" placeholder="${esc(u.first_name)}" value="${esc(u.display_name)}"></label>
+ <small>Bo‘sh qoldirsangiz, Telegramdagi ism ko‘rinadi.</small>
+ <label>Coin qo‘shish yoki ayirish<input type="number" name="amount" min="-100000" max="100000" placeholder="Masalan, 50 yoki -20"></label>
+ <label>Balansni o‘zgartirish sababi<input name="reason" maxlength="120" placeholder="Foydalanuvchiga ham ko‘rinadi"></label>
+ ${u.self ? '' : '<label class="check"><input type="checkbox" name="blocked" ' + (u.is_blocked ? 'checked' : '') + '> Ilovaga kirishni bloklash</label>'}
+ <button class="primary">Saqlash</button></form>
+ <h3>So‘nggi natijalar</h3>${lines(u.history.map((h) => [h.title, date(h.submitted_at), '<b>' + Number(h.percent) + '%</b>']))}
+ <h3>Coin tarixi</h3>${lines(u.ledger.map((h) => [h.reason, date(h.created_at), '<b class="gold">' + (h.amount > 0 ? '+' : '') + h.amount + '</b>']))}`);
+  bind('profileForm', async (d) => {
+    const amount = Number(d.amount);
+    if (amount && !d.reason.trim()) throw Error('Coin o‘zgarishi sababini yozing.');
+    if (
+      (amount || !!d.blocked !== u.is_blocked) &&
+      !confirm('Profil o‘zgarishlarini tasdiqlaysizmi? Yangi balans ' + (u.coins + amount) + ' coin.')
+    )
+      return;
+    await api(
+      'profiles/' + id,
+      { amount, reason: d.reason, display_name: d.alias, is_blocked: !!d.blocked, request_id },
+      'PATCH',
+    );
+    modal.close();
+    toast('Profil saqlandi');
+    navigate(page);
+  });
+}
+function results(data) {
+  box.innerHTML =
+    '<div class="tools"><input type="search" id="find" placeholder="Ism, ID yoki test nomi"><small>Oxirgi 1 000 ta urinish</small></div><div id="rows"></div>';
+  function draw() {
+    $('rows').innerHTML = table(
+      ['Profil', 'Test', 'Boshlangan', 'Natija', 'Vaqt', 'Coin', ''],
+      data
+        .filter((r) =>
+          [r.telegram_id, r.first_name, r.username, r.title]
+            .join(' ')
+            .toLowerCase()
+            .includes($('find').value.toLowerCase()),
+        )
+        .map((r) => [
+          idline(r),
+          esc(r.title),
+          date(r.started_at),
+          r.score === null
+            ? r.status === 'expired'
+              ? 'Vaqt tugadi'
+              : 'Jarayonda'
+            : r.score + '/' + r.total + ' · ' + Number(r.percent) + '%',
+          r.elapsed_seconds === null
+            ? '—'
+            : Math.floor(r.elapsed_seconds / 60) + 'm ' + (r.elapsed_seconds % 60) + 's',
+          '+' + r.coins_earned,
+          profileButton(r.telegram_id),
+        ]),
+    );
+    profileLinks();
+  }
+  $('find').oninput = draw;
+  draw();
+}
+
+function tests(data) {
+  box.innerHTML =
+    '<div class="tools"><input type="search" id="find" placeholder="Test nomi yoki fan"><label class="check"><input id="archive" type="checkbox"> Arxiv (' +
+    data.filter((t) => !t.is_active).length +
+    ')</label></div><div id="rows"></div>';
+  function draw() {
+    const shown = data.filter(
+      (t) =>
+        !t.is_active === $('archive').checked &&
+        [t.title, t.subject].join(' ').toLowerCase().includes($('find').value.toLowerCase()),
+    );
+    $('rows').innerHTML = table(
+      ['Test', 'Savol', 'Daqiqa', 'Narx', 'Yakunlangan', ''],
+      shown.map((t) => [
+        `<b>${esc(t.title)}</b><small>${esc(t.subject)} · ${t.has_pdf ? 'PDF' : 'Kalit'}</small>`,
+        Number(t.questions) || 'Kalit kutilmoqda',
+        Math.round(t.duration_seconds / 60),
+        t.coin_price ? money(t.coin_price) + ' coin' : 'Bepul',
+        t.attempts,
+        `<button data-edit="${t.id}">Tahrirlash</button>`,
+      ]),
+      'Test topilmadi. Yangi test uchun “Test yuklash”ni bosing.',
+    );
+    box
+      .querySelectorAll('[data-edit]')
+      .forEach((b) => (b.onclick = () => editor(shown.find((t) => t.id === b.dataset.edit))));
+  }
+  $('find').oninput = $('archive').onchange = draw;
+  draw();
+}
+$('add').onclick = () => editor();
+function editor(t) {
+  open(`<h2>${t ? 'Testni tahrirlash' : 'Test yuklash'}</h2><form id="editor">
+ <label>Test nomi<input required name="title" maxlength="120" value="${esc(t?.title)}" placeholder="Algebra · 01"></label>
+ <label>Fan<input required name="subject" maxlength="50" list="subjects" value="${esc(t?.subject || 'Matematika')}"></label><datalist id="subjects"><option>Matematika</option><option>Ingliz tili</option></datalist>
+ <div class="fields"><label>Vaqt · daqiqa<input name="minutes" type="number" min="1" max="1440" required value="${t ? Math.round(t.duration_seconds / 60) : 60}"></label>
+ <label>Narx · coin<input name="price" type="number" min="0" max="100000" required value="${t?.coin_price || 0}"></label></div>
+ <small>0 coin — bepul test.</small>
+ ${
+   t
+     ? `<label class="check"><input type="checkbox" name="active" ${t.is_active ? 'checked' : ''}> Testni ilovada ko‘rsatish</label>
+ <p>Belgi olib tashlansa, test arxivga o‘tadi. Eski natijalar saqlanadi. PDF yoki kalit o‘zgarsa, yangi test yuklang.</p>`
+     : `<label>Savollar · PDF (15 MB gacha)<input type="file" accept=".pdf,application/pdf" name="pdf"></label>
+ <small>Savollar alohida tarqatilgan bo‘lsa, PDF shart emas.</small>
+ <label>Javoblar kaliti<textarea rows="5" required name="key_text" maxlength="100000" placeholder="1-3. ABC&#10;4. D&#10;33. AC&#10;36. 2 | 0.5"></textarea></label>
+ <small>1–32 uchun bitta A–D, 33–35 uchun bir yoki bir nechta harf, 36 dan boshlab yozma javob. Ikki qismni | bilan ajrating.</small>
+ <div class="line"><button type="button" id="verify">Kalitni tekshirish</button><span id="verified"></span></div>`
+ }
+ <button class="primary">${t ? 'Saqlash' : 'Testni e’lon qilish'}</button>
+ </form>`);
+  async function verify() {
+    const r = await api('key', { key_text: $('editor').elements.key_text.value });
+    $('verified').textContent = '✓ ' + r.count + ' ta savol';
+    $('err').textContent = '';
+    return r.count;
+  }
+  if (!t) {
+    $('verify').onclick = () => verify().catch((e) => ($('err').textContent = e.message));
+    $('editor').elements.key_text.oninput = () => {
+      $('verified').textContent = '';
+      $('err').textContent = '';
+    };
+  }
+  bind('editor', async (d) => {
+    const body = {
+      title: d.title,
+      subject: d.subject,
+      duration_seconds: Number(d.minutes) * 60,
+      coin_price: Number(d.price),
+    };
+    if (t) {
+      await api('tests/' + t.id, { ...body, is_active: !!d.active }, 'PATCH');
+    } else {
+      const count = await verify();
+      if (d.pdf.size > 15 * 1024 * 1024) throw Error('Fayl 15 MB dan katta.');
+      if (
+        !confirm(
+          count +
+            ' ta savol · ' +
+            (d.pdf.size ? d.pdf.name : 'PDF biriktirilmagan') +
+            ' · ' +
+            d.price +
+            ' coin. E’lon qilinsinmi?',
+        )
+      )
+        return;
+      if (d.pdf.size) {
+        body.pdf_name = d.pdf.name;
+        body.pdf_base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.onerror = () => reject(Error('PDF o‘qilmadi.'));
+          reader.readAsDataURL(d.pdf);
+        });
+      }
+      await api('tests/from-key-text', { ...body, key_text: d.key_text });
+    }
+    modal.close();
+    toast(t ? 'Test saqlandi' : 'Test e’lon qilindi');
+    navigate('tests');
+  });
+}
+function stars(d) {
+  box.innerHTML = `<section class="panel"><div class="tools"><div><span class="chip ${d.enabled ? '' : 'warn'}">${d.enabled ? 'Xaridlar faol' : 'Xaridlar o‘chiq'}</span><h3>${d.totals.orders} ta xarid · ${money(d.totals.stars)} ★</h3></div><button id="toggle" class="primary" ${!d.ready && !d.enabled ? 'disabled' : ''}>${d.enabled ? 'Xaridlarni o‘chirish' : 'Xaridlarni yoqish'}</button></div>
+ <p>${d.ready ? 'Yoqilganda foydalanuvchilar haqiqiy Telegram Stars sarflaydi. Avval doimiy baza va zaxira nusxalarini sozlang.' : 'Avval Telegram botni ulang.'}</p>
+ ${lines(d.packages.map((p) => [p.title, p.coins + ' coin', '<b class="gold">' + p.stars + ' ★</b>']))}</section>
+ <h3>To‘lov bo‘yicha murojaatlar</h3><section class="panel">${lines(
+   d.tickets.map((t) => [
+     t.message,
+     date(t.opened_at),
+     ' <a href="tg://user?id=' +
+       t.telegram_id +
+       '">' +
+       t.telegram_id +
+       ' ↗</a> <button data-resolve="' +
+       t.telegram_id +
+       '">Yopish</button>',
+   ]),
+   'Ochiq murojaat yo‘q.',
+ )}</section>
+ <h3>Oxirgi 100 ta buyurtma</h3>${table(
+   ['Xarid', 'Profil', 'Stars', 'Coin', 'Holat', 'Sana', ''],
+   d.payments.map((p) => [
+     '#' + p.id,
+     idline(p),
+     p.stars,
+     p.coins,
+     p.refunded_at
+       ? 'Qaytarilgan'
+       : p.status === 'paid'
+         ? 'To‘langan'
+         : p.status === 'cancelled' || Date.now() - Date.parse(p.created_at) > 1800000
+           ? 'Yopilgan'
+           : 'Kutilmoqda',
+     date(p.created_at),
+     p.status === 'paid' && !p.refunded_at ? '<button data-refund="' + p.id + '">Qaytarish</button>' : '',
+   ]),
+ )}`;
+  box.querySelectorAll('[data-refund]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const p = d.payments.find((x) => x.id === b.dataset.refund);
+        const answer = prompt(
+          `${p.first_name} (ID ${p.telegram_id}) hisobidan ${p.coins} coin ayirilib, ${p.stars} Stars qaytariladi. Buni bekor qilib bo‘lmaydi. Tasdiqlash uchun ${p.id} raqamini kiriting.`,
+        );
+        if (answer !== p.id) return;
+        b.disabled = true;
+        try {
+          await api('refund/' + p.id, { confirm: answer });
+          toast('Stars qaytarildi.');
+          navigate('stars');
+        } catch (e) {
+          b.disabled = false;
+          toast(e.message);
+        }
+      }),
+  );
+  $('toggle').onclick = async (e) => {
+    if (
+      !confirm(
+        d.enabled
+          ? 'Yangi Stars xaridlari o‘chirilsinmi?'
+          : 'Haqiqiy Telegram Stars to‘lovlarini shu narxlarda yoqasizmi?',
+      )
+    )
+      return;
+    e.target.disabled = true;
+    try {
+      await api('sales', { enabled: !d.enabled });
+      navigate('stars');
+    } catch (err) {
+      toast(err.message);
+      e.target.disabled = false;
+    }
+  };
+  box.querySelectorAll('[data-resolve]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        if (!confirm('Murojaat hal bo‘ldimi?')) return;
+        try {
+          await api('support/' + b.dataset.resolve, {
+            opened_at: d.tickets.find((x) => x.telegram_id === b.dataset.resolve).opened_at,
+          });
+          navigate('stars');
+        } catch (e) {
+          toast(e.message);
+        }
+      }),
+  );
+}
+$('return').onclick = () => {
+  if (token) sessionStorage.setItem('kaiser_admin_return', token);
+};
+if (tg?.initData || token) navigate('home');

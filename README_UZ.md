@@ -24,7 +24,6 @@ Node.js 22+, PostgreSQL 14+ va Telegram boti kerak. Yangi bazada testlar bo‘lm
 | DATABASE_SSL | Mahalliy SSL ishlatmaydigan bazada false, SSL kerak bo‘lsa true |
 | SESSION_SECRET | Har bir muhit uchun alohida, kamida 32 belgili tasodifiy qiymat |
 | PORT | Mahalliy standart port 3000 |
-| ENABLE_STARS_PAYMENTS | Odatiy qiymat false |
 | BOT_POLLING | Odatda true. Bot yangilanishlarini qabul qilmaydigan sinov nusxasida false |
 
 Sessiya siri uchun terminalda quyidagi buyruqdan foydalanish mumkin.
@@ -44,7 +43,7 @@ npm start
 
 ## Test yaratish
 
-Profil → Admin panel → Yangi test qo‘shish bo‘limida test nomi, fan, daqiqa, coin narxi, kalit va PDF kiriting. PDF hajmi 15 MB gacha. Savollar boshqa manbadan berilsa PDF maydonini bo‘sh qoldirish mumkin.
+Profil → Admin panel → Test yuklash bo‘limida test nomi, fan, daqiqa, coin narxi, kalit va PDF kiriting. PDF hajmi 15 MB gacha. Savollar boshqa manbadan berilsa PDF maydonini bo‘sh qoldirish mumkin.
 
 Bot orqali yuklash uchun admin PDF yuboradi. Fayl izohiga `Algebra 01 | Matematika` yozing. Bot so‘raganida quyidagi kabi kalitni bitta matnli xabarda yuboring. Kalitni yubormaguncha boshqa PDF yuklamang yoki serverni qayta ishga tushirmang.
 
@@ -67,6 +66,22 @@ Bot orqali yuklash uchun admin PDF yuboradi. Fayl izohiga `Algebra 01 | Matemati
 Javob o‘zgargach, u avval qurilma xotirasiga, keyin serverga saqlanadi. “✓ Saqlandi” yozuvi server tasdig‘ini bildiradi. Internet uzilsa, oxirgi o‘zgarishlar boshqa qurilmada darhol ko‘rinmasligi mumkin. Ilovani yopishdan oldin saqlanganini tekshiring.
 
 Vaqt serverda birinchi boshlashdan hisoblanadi va chiqishda to‘xtamaydi. Testni qayta ochish uchun bosh sahifada “Davom ettirish” tugmasini bosing. Ilova ochiq va tarmoq ishlayotgan bo‘lsa, vaqt tugaganda javoblar avtomatik yuboriladi. Ilova yopiq qolib vaqt tugasa, eski urinish tarixda “Vaqt tugagan” deb ko‘rinadi va yangi urinishni boshlash mumkin. Bir vaqtda ikki qurilmada bir urinishni tahrirlamang. Versiyalar farq qilsa testni qayta oching.
+
+## Boshqaruv paneli
+
+Botga shaxsiy chatda `/admin` yuboring. Kompyuterda `/admin/` sahifasini ochib, botdan `/code` bilan olingan bir martalik kodni kiriting. Kod 5 daqiqa, shu usulda ochilgan sessiya 1 soat amal qiladi. Uni hech kimga bermang. Profilga kiritilgan ism faqat KAISER ichida ishlatiladi. Bloklangan hisob ilovadan foydalana olmaydi. Bloklashdan oldingi natijalar saqlanadi.
+
+Test narxi, davomiyligi va nomini o‘zgartirish mumkin. Arxivlash uchun “Testni tahrirlash” oynasida “Testni ilovada ko‘rsatish” belgisini olib tashlang. Eski natijalarni saqlash uchun boshqa kalit yoki PDF bilan yangi test yarating.
+
+## Coin va mukofotlar
+
+Har bir testdagi birinchi yakunlangan, kamida bitta javob yozilgan urinishga 5–120 coin beriladi. Butun foizga 50% dan boshlab 5, 75% dan 10, 90% dan 20 bonus qo‘shiladi. Qayta urinish reyting va yutuqlarga hisoblanadi. “Sovrinlar” bo‘limida oltita bir martalik bonus va so‘nggi 100 ta balans o‘zgarishi bor.
+
+## Telegram Stars
+
+Yangi bazada xaridlar o‘chiq. `ENABLE_STARS_PAYMENTS` o‘rniga paneldagi “Stars” sozlamasi bazada saqlanadi. Pul ishlatishdan oldin bazaning amal qilish muddati, muntazam zaxira nusxalari va qayta tiklashni tekshiring. 25, 100 va 200 Stars paketlari mos ravishda 100, 500 va 1 200 coin beradi. Botga `/terms` va `/paysupport` yuborish mumkin. Yangi xaridlar o‘chirilsa ham oldin tasdiqlangan to‘lov haqidagi xabar qayta ishlanadi.
+
+Admin paneldagi “Qaytarish” haqiqiy Stars to‘lovini qaytaradi. Xarid ID sini kiritib tasdiqlang. Foydalanuvchining balansi paket miqdoridan kam bo‘lsa, masalani avval foydalanuvchi bilan hal qiling. Botdan kelgan qaytarish tasdig‘i takrorlansa, balans yana kamaymaydi.
 
 ## Sinovlar
 

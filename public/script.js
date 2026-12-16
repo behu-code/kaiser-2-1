@@ -3,11 +3,11 @@ const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 const TOKEN_KEY = 'kaiser_session_v2';
-let sessionToken = localStorage.getItem(TOKEN_KEY) || '';
+let sessionToken = sessionStorage.getItem('kaiser_admin_return') || localStorage.getItem(TOKEN_KEY) || '';
 let currentUser = null,
   isAdmin = false;
 let testsCache = [];
-const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'admin', 'exam', 'result'];
+const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'result'];
 function showView(id) {
   $('profileBtn').disabled = id === 'exam';
   if (tg?.BackButton && tg.isVersionAtLeast?.('6.1')) {
@@ -67,6 +67,7 @@ function escapeHtml(s) {
 }
 async function init() {
   if (tg?.initData) {
+    sessionStorage.removeItem('kaiser_admin_return');
     $('logout').hidden = true;
     try {
       const r = await api('/api/auth', { method: 'POST', body: '{}' });
@@ -86,6 +87,8 @@ async function init() {
       enterApp();
       return;
     } catch {
+      sessionStorage.removeItem('kaiser_admin_return');
+      sessionStorage.removeItem('kaiser_admin');
       localStorage.removeItem(TOKEN_KEY);
       sessionToken = '';
     }
@@ -149,19 +152,22 @@ async function enterApp() {
 }
 async function refreshDashboard() {
   try {
-    const [me, history, tests] = await Promise.all([api('/api/me'), api('/api/history'), api('/api/tests')]);
+    const [me, tests, missions] = await Promise.all([api('/api/me'), api('/api/tests'), api('/api/rewards')]);
+    const available = missions
+      .filter((x) => !x.claimed && x.progress === x.target)
+      .reduce((n, x) => n + x.coins, 0);
+    $('bonusHint').textContent = available
+      ? 'Sizga +' + available + ' coin tayyor. Mukofotni oling!'
+      : 'Mukofotlar va coin tarixi';
+    $('welcomeName').textContent = me.first_name || 'O‘quvchi';
     currentUser = me;
     testsCache = tests;
     $('coinBalance').textContent = me.coins;
     $('statCoins').textContent = me.coins;
-    $('statTests').textContent = history.filter((x) => x.status === 'completed').length;
-    const complete = history.filter((x) => x.status === 'completed' && x.percent !== null);
-    $('statAverage').textContent = complete.length
-      ? `${Math.round(complete.reduce((s, x) => s + Number(x.percent), 0) / complete.length)}%`
-      : '—';
+    $('statTests').textContent = me.completed || 0;
+    $('statAverage').textContent = me.average == null ? '—' : Math.round(me.average) + '%';
     renderTests();
-    renderShop();
-    if (isAdmin) document.querySelector('[data-view="admin"]')?.classList.remove('hidden');
+    if (!$('shop').hidden) renderShop();
   } catch (e) {
     toast(e.message);
   }
@@ -187,7 +193,11 @@ function renderTests() {
   if (!tests.length) {
     box.innerHTML =
       '<div class="empty">' +
-      (testsCache.length ? 'Mos test topilmadi. Qidiruv yoki filtrni o‘zgartiring.' : 'Hozircha test yo‘q.') +
+      (testsCache.length
+        ? 'Mos test topilmadi. Qidiruv yoki filtrni o‘zgartiring.'
+        : isAdmin
+          ? 'Hozircha test yo‘q. Profil → Admin panel → Test yuklash orqali boshlang.'
+          : 'Hozircha test yo‘q.') +
       '</div>';
     return;
   }
@@ -206,7 +216,7 @@ $('filter').onchange = renderTests;
 async function unlockTest(t) {
   if (!confirm(`${t.coin_price} coin evaziga “${t.title}” testini ochasizmi?`)) return;
   try {
-    await api(`/api/shop/unlock/${t.id}`, { method: 'POST', body: '{}' });
+    await api(`/api/shop/unlock/${t.id}`, { method: 'POST', body: JSON.stringify({ price: t.coin_price }) });
     toast('Test ochildi!');
     await refreshDashboard();
   } catch (e) {
@@ -231,26 +241,40 @@ async function renderShop() {
   try {
     const config = await fetch('/api/config').then((r) => r.json());
     if (!config.stars_enabled) {
-      notice.textContent =
-        'Telegram Stars xaridi server egasi tomonidan hali yoqilmagan. Coinlarni bepul testlar orqali yig‘ishingiz mumkin.';
+      notice.textContent = 'Bepul testlarni yeching va mukofotlar bo‘limidan qo‘shimcha coin oling.';
       packs.innerHTML = '<div class="empty">Stars to‘lovlari hozircha faol emas.</div>';
       return;
     }
     notice.textContent =
-      'To‘lov faqat Telegram ichida Stars orqali amalga oshadi. Xarid qilishdan oldin ota-ona yoki vasiy roziligini oling.';
+      'Coin faqat KAISER testlarini ochish uchun ishlatiladi. Pulga almashtirilmaydi. To‘lov tasdiqlangach coin hisobga tushadi. Qaytarish va yordam uchun botga /paysupport yozing. Voyaga yetmaganlar ota-ona roziligi bilan xarid qilishlari kerak.';
     (config.star_packages || []).forEach((pack) => {
       const c = document.createElement('article');
       c.className = 'test-card';
-      c.innerHTML = `<span class="subject-tag">COIN PACKAGE</span><h4>${pack.coins.toLocaleString()} KAISER Coins</h4><p>${pack.stars} Telegram Stars</p><button class="primary-btn full">Telegram Stars bilan olish</button>`;
-      c.querySelector('button').onclick = async () => {
+      c.innerHTML = `<span class="subject-tag">${escapeHtml(pack.title)}</span><h4>${pack.coins.toLocaleString()} KAISER Coins</h4><p>${pack.stars} Telegram Stars</p><button class="primary-btn full">★ ${pack.stars} bilan olish</button>`;
+      c.querySelector('button').onclick = async (e) => {
+        if (!tg?.initData || !tg?.isVersionAtLeast?.('6.1') || !tg.openInvoice)
+          return toast('Xarid uchun ilovani Telegram bot orqali oching.');
+        if (
+          !confirm(
+            `${pack.stars} ⭐ evaziga ${pack.coins} coin olasiz. ${notice.textContent} Shartlarga rozimisiz?`,
+          )
+        )
+          return;
+        const b = e.currentTarget;
+        b.disabled = true;
         try {
           const r = await api('/api/stars/create', {
             method: 'POST',
-            body: JSON.stringify({ package_id: pack.id }),
+            body: JSON.stringify({ package_id: pack.id, accepted: true }),
           });
-          if (tg?.openInvoice) tg.openInvoice(r.invoice_url, () => refreshDashboard());
-          else window.open(r.invoice_url, '_blank', 'noopener');
+          tg.openInvoice(r.invoice_url, (status) => {
+            b.disabled = false;
+            if (status === 'paid' || status === 'pending')
+              confirmOrder(r.order_id).catch((e) => toast(e.message));
+            else toast(status === 'cancelled' ? 'Xarid bekor qilindi.' : 'To‘lov bajarilmadi.');
+          });
         } catch (e) {
+          b.disabled = false;
           toast(e.message);
         }
       };
@@ -268,7 +292,10 @@ function showResult(r) {
   $('earnedCoins').textContent = `+${r.coins_earned}`;
   $('resultMeta').textContent =
     `Sarflangan vaqt: ${fmtTime(r.elapsed_seconds)} · Global reyting: ${r.global_rank ? `#${r.global_rank}` : '—'} · Balans: ${r.coins_balance} coin`;
-  $('coinBalance').textContent = r.coins_balance;
+  if (!r.coins_earned)
+    $('resultMeta').textContent +=
+      ' · Coin faqat testning birinchi yakunlangan, javobli urinishiga beriladi.';
+  $('coinBalance').textContent = $('statCoins').textContent = r.coins_balance;
   currentUser.coins = r.coins_balance;
   const box = $('wrongAnswers');
   box.innerHTML = '';
@@ -324,53 +351,13 @@ async function loadProfile() {
   $('openAdmin')?.addEventListener('click', loadAdmin);
 }
 async function loadAdmin() {
-  showView('admin');
   try {
-    const [o, u, a] = await Promise.all([
-      api('/api/admin/overview'),
-      api('/api/admin/users'),
-      api('/api/admin/attempts'),
-    ]);
-    $('adminStats').innerHTML = [
-      ['Foydalanuvchilar', o.users],
-      ['Testlar', o.tests],
-      ['Urinishlar', o.attempts],
-      ['O‘rtacha natija', `${o.average}%`],
-    ]
-      .map((x) => `<article class="stat-card"><span>${x[0]}</span><b>${x[1]}</b></article>`)
-      .join('');
-    $('adminUsers').innerHTML = table(
-      ['Telegram ID', 'Ism', 'Coin', 'Test', 'O‘rtacha'],
-      u.map((x) => [
-        x.telegram_id,
-        `${x.first_name} ${x.username ? '@' + x.username : ''}`,
-        x.coins,
-        x.attempts,
-        x.average_percent ?? '—',
-      ]),
-    );
-    $('adminAttempts').innerHTML = table(
-      ['Foydalanuvchi', 'Test', 'Boshladi', 'Yakunladi', 'Vaqt', 'Natija', 'Coin'],
-      a.map((x) => [
-        x.first_name,
-        x.title,
-        fmtDate(x.started_at),
-        fmtDate(x.submitted_at),
-        x.elapsed_seconds === null ? '—' : fmtTime(x.elapsed_seconds),
-        x.score === null
-          ? x.status === 'expired'
-            ? 'Vaqt tugagan'
-            : 'Davom etmoqda'
-          : `${x.score}/${x.total}`,
-        x.coins_earned,
-      ]),
-    );
+    const r = await api('/api/admin/session', { method: 'POST', body: '{}' });
+    sessionStorage.setItem('kaiser_admin', r.token);
+    location.assign('/admin/');
   } catch (e) {
     toast(e.message);
   }
-}
-function table(head, rows) {
-  return `<table class="table"><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${escapeHtml(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 function toast(msg) {
   let el = $('toast');
@@ -391,51 +378,87 @@ $('bottomNav').addEventListener('click', (e) => {
   if (!b) return;
   const v = b.dataset.view;
   if (v === 'leaderboard') loadLeaderboard();
+  else if (v === 'rewards') loadRewards();
   else if (v === 'history') loadHistory();
   else if (v === 'shop') {
     showView('shop');
-    renderShop();
+    refreshDashboard();
   } else if (v === 'dashboard') home();
   else showView(v);
 });
 $('profileBtn').onclick = loadProfile;
 $('logout').onclick = () => {
+  sessionStorage.removeItem('kaiser_admin_return');
+  sessionStorage.removeItem('kaiser_admin');
   localStorage.removeItem(TOKEN_KEY);
   sessionToken = '';
   location.reload();
 };
-$('addTestForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const f = e.currentTarget,
-    fd = new FormData(f),
-    file = fd.get('pdf');
-  try {
-    let pdf_base64 = '';
-    if (file && file.size) {
-      if (file.size > 15 * 1024 * 1024) throw new Error('PDF 15 MB dan kichik bo‘lishi kerak.');
-      pdf_base64 = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result).split(',')[1]);
-        r.onerror = reject;
-        r.readAsDataURL(file);
-      });
+
+async function confirmOrder(id) {
+  toast('Xarid #' + id + ' tekshirilmoqda…');
+  for (let i = 0; i < 10; i++) {
+    const order = await api('/api/stars/orders/' + id);
+    if (order.status === 'paid' && !order.refunded_at) {
+      await refreshDashboard();
+      return toast('+' + order.coins + ' coin hisobingizga qo‘shildi!');
     }
-    const d = await api('/api/admin/tests/from-key-text', {
-      method: 'POST',
-      body: JSON.stringify({
-        title: fd.get('title'),
-        subject: fd.get('subject'),
-        duration_seconds: Number(fd.get('duration')) * 60,
-        coin_price: Number(fd.get('price')),
-        key_text: fd.get('key'),
-        pdf_base64,
-        pdf_name: file?.name || 'test.pdf',
-      }),
-    });
-    $('addTestMessage').textContent = `Test #${d.id} saqlandi.`;
-    f.reset();
-    await refreshDashboard();
-  } catch (err) {
-    $('addTestMessage').textContent = err.message;
+    if (order.status === 'cancelled' || order.refunded_at) return toast('Xarid yopildi.');
+    await new Promise((r) => setTimeout(r, 1500));
   }
-};
+  toast('Xarid #' + id + ' tasdiqlanishi kutilmoqda. Yordam uchun /paysupport');
+}
+const medal = (
+  i,
+) => `<svg class="medal" viewBox="0 0 70 78" aria-hidden="true" style="color:${['#65bcff', '#ffcf67', '#ac97ff', '#5fecce', '#ff9376', '#ffcd51'][i]}">
+<path d="M10 68 22 36 37 42 25 77 21 65Z M60 68 48 36 33 42 45 77 49 65Z" fill="currentColor" opacity=".7"/>
+<path fill="currentColor" d="M35 1 46 6 58 9 61 21 66 32 61 43 58 55 46 58 35 63 24 58 12 55 9 43 4 32 9 21 12 9 24 6Z"/>
+<circle cx="35" cy="32" r="23" fill="#0b1b37"/><circle cx="35" cy="32" r="19.5" fill="none" stroke="currentColor" opacity=".5"/>
+<use href="#crown" x="22" y="21" width="26" height="22"/></svg>`;
+async function loadRewards() {
+  showView('rewards');
+  $('missionHero').textContent = 'Yuklanmoqda…';
+  $('missions').replaceChildren();
+  $('ledger').replaceChildren();
+  try {
+    const [items, ledger, me] = await Promise.all([api('/api/rewards'), api('/api/coins'), api('/api/me')]);
+    currentUser = me;
+    $('coinBalance').textContent = $('statCoins').textContent = me.coins;
+    const done = items.filter((x) => x.claimed).length;
+    $('missionHero').innerHTML =
+      `<div><div class="eyebrow">JAMI BALANS</div><strong>◈ ${me.coins} coin</strong><p>Har bir testda birinchi yakunlangan urinish uchun 5–120 coin oling. Bo‘sh javoblar hisoblanmaydi.</p></div><div class="coinArt"><svg><use href="#crown"/></svg></div>`;
+    $('claimTotal').textContent = done + ' / ' + items.length + ' OLINDI';
+    items.forEach((item, i) => {
+      const ready = item.progress === item.target && !item.claimed;
+      const c = document.createElement('article');
+      c.className = 'test-card badgeCard' + (ready ? ' ready' : '');
+      c.innerHTML = `<div class="badgeHead">${medal(i)}<div><h4>${escapeHtml(item.title)}</h4><b>+${item.coins} coin</b></div></div><p>${escapeHtml(item.description)}</p>
+ <div class="meter"><progress value="${item.progress}" max="${item.target}"></progress><small>${item.progress} / ${item.target}</small></div>
+ <button class="${ready ? 'primary-btn' : 'secondary-btn'} full" ${ready ? '' : 'disabled'}>${ready ? 'Mukofotni olish' : item.claimed ? '✓ Olindi' : 'Davom etmoqda'}</button>`;
+      const b = c.querySelector('button');
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api('/api/rewards/' + item.key + '/claim', { method: 'POST', body: '{}' });
+          toast('+' + item.coins + ' coin · ' + item.title);
+          if (tg?.isVersionAtLeast?.('6.1')) tg.HapticFeedback?.notificationOccurred('success');
+          if (!$('rewards').hidden) await loadRewards();
+        } catch (e) {
+          toast(e.message);
+          b.disabled = false;
+        }
+      };
+      $('missions').appendChild(c);
+    });
+    $('ledger').innerHTML =
+      ledger
+        .map(
+          (r) =>
+            `<div class="list-row"><div><b>${escapeHtml(r.reason)}</b><small>${fmtDate(r.created_at)}</small></div><b class="delta ${r.amount < 0 ? 'debit' : ''}">${r.amount > 0 ? '+' : ''}${r.amount} ◈</b></div>`,
+        )
+        .join('') || '<div class="empty">Birinchi testingizdan keyin coinlar shu yerda ko‘rinadi.</div>';
+  } catch (e) {
+    $('missionHero').textContent = e.message;
+  }
+}
+$('bonus').onclick = $('resultRewards').onclick = loadRewards;

@@ -316,8 +316,7 @@ function back() {
   if (exam) {
     if (!$('answerSheet').hidden) $('sheetClose').click();
     else exitExam();
-  } else if (!$('admin').hidden) loadProfile();
-  else if ($('dashboard').hidden) home();
+  } else if ($('dashboard').hidden) home();
 }
 if (tg?.isVersionAtLeast?.('6.1')) tg.BackButton?.onClick(back);
 document.addEventListener('keydown', (e) => {

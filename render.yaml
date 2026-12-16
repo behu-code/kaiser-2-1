@@ -24,8 +24,6 @@ services:
         value: kaiserr_app
       - key: BOT_WEBHOOK
         value: 'true'
-      - key: ENABLE_STARS_PAYMENTS
-        value: 'false'
 databases:
   - name: kaiser-db-22
     plan: free

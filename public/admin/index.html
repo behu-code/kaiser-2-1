@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a1324" />
+    <meta name="robots" content="noindex" />
+    <title>KAISER · Boshqaruv</title>
+    <link rel="stylesheet" href="admin.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script defer src="admin.js"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="crown" viewBox="0 0 100 82">
+          <path fill="currentColor" d="M4 18 30 36 50 5 70 36 96 18 83 64 17 64Z M19 71H81V78H19Z" />
+          <path fill="#fff" opacity=".36" d="M4 18 50 54 96 18 70 36 50 5 30 36Z" />
+          <path fill="#133555" d="m50 29 7 11-7 10-7-10Z" />
+        </symbol>
+        <symbol id="grid" viewBox="0 0 24 24">
+          <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+        </symbol>
+        <symbol id="group" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="4" />
+          <path d="M2 21v-2a7 6 0 0 1 14 0v2m0-17a4 4 0 0 1 0 8m2 2q4 1 4 7" />
+        </symbol>
+        <symbol id="file" viewBox="0 0 24 24"><path d="M5 2h10l4 4v16H5zM14 2v6h5M9 12h6m-6 4h4" /></symbol>
+        <symbol id="stats" viewBox="0 0 24 24"><path d="M4 20V11m8 9V4m8 16v-6" /></symbol>
+        <symbol id="star" viewBox="0 0 24 24">
+          <path d="m12 2 3 6.2 7 1-5 5 1.2 7L12 18l-6.2 3.2 1.2-7-5-5 7-1z" />
+        </symbol>
+      </defs>
+    </svg>
+    <section id="gate">
+      <form id="signin" class="panel">
+        <div class="brand">
+          <svg><use href="#crown" /></svg>KAISER
+        </div>
+        <div class="over">ADMINISTRATOR</div>
+        <h1>Panelga kirish</h1>
+        <p>
+          Telegramda <a href="https://t.me/kaiserr_app" target="_blank" rel="noopener">@kaiserr_app</a> botiga
+          <b>/admin</b> yuboring va tugmani bosing.
+        </p>
+        <p>Kompyuterda kirish uchun botga <b>/code</b> yuboring. Bir martalik kod 5 daqiqa amal qiladi.</p>
+        <label
+          >Kirish kodi<input
+            id="code"
+            required
+            autocomplete="one-time-code"
+            maxlength="20"
+            placeholder="Botdan olingan kod"
+        /></label>
+        <button class="primary">Kirish →</button><small role="alert" id="loginError"></small>
+      </form>
+    </section>
+    <div id="layout" hidden>
+      <aside>
+        <div class="brand">
+          <svg><use href="#crown" /></svg>KAISER
+        </div>
+        <div class="over">BOSHQARUV</div>
+        <nav>
+          <button data-page="home">
+            <svg><use href="#grid" /></svg>Umumiy
+          </button>
+          <button data-page="people">
+            <svg><use href="#group" /></svg>Profillar
+          </button>
+          <button data-page="tests">
+            <svg><use href="#file" /></svg>Testlar
+          </button>
+          <button data-page="results">
+            <svg><use href="#stats" /></svg>Natijalar
+          </button>
+          <button data-page="stars">
+            <svg><use href="#star" /></svg>Stars
+          </button>
+        </nav>
+        <footer><a href="/" id="return">← Ilovaga qaytish</a> <button id="logout">Chiqish</button></footer>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <div class="over">KAISER &nbsp; / &nbsp; ADMIN</div>
+            <h1 id="title"></h1>
+          </div>
+          <button class="primary" id="add">＋ Test yuklash</button>
+        </header>
+        <div id="content" aria-live="polite"></div>
+      </main>
+    </div>
+    <dialog id="modal">
+      <button id="close" aria-label="Yopish">×</button>
+      <div id="detail"></div>
+      <p id="err" role="alert"></p>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

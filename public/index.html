@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#080d18" />
     <title>KAISER — Examination Platform</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=23" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -20,6 +20,9 @@
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3Z M9 20v-7h6v7" /></symbol>
         <symbol id="cup" viewBox="0 0 24 24">
           <path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 3v5m-4 1h8" />
+        </symbol>
+        <symbol id="gift" viewBox="0 0 24 24">
+          <path d="M3 8h18v5H3Zm2 5v8h14v-8M12 8v13M12 8C0 8 7-4 12 8c5-12 12 0 0 0Z" />
         </symbol>
         <symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3Zm5 2V6a3 3 0 0 1 6 0v3" /></symbol>
         <symbol id="time" viewBox="0 0 24 24"><path d="M3 5v5h5M3.4 10a9 9 0 1 1 1 7M12 7v5l3 2" /></symbol>
@@ -91,6 +94,10 @@
               />
             </svg>
           </div>
+          <button class="missionLink" id="bonus">
+            <svg class="navicon"><use href="#gift" /></svg
+            ><span id="bonusHint">Mukofotlar va coin tarixi</span><b>→</b>
+          </button>
           <div class="stats-grid">
             <article class="stat-card">
               <span>Coin balans</span><b id="statCoins">0</b><small>◈ KAISER COINS</small>
@@ -123,7 +130,7 @@
         </section>
         <section id="leaderboard" class="view" hidden>
           <div class="page-heading">
-            <p class="eyebrow">GLOBAL RANKING</p>
+            <p class="eyebrow">KAISER • TOP 50</p>
             <h2>Reyting jadvali</h2>
             <p class="muted">Yakunlangan testlar natijasi bo‘yicha.</p>
           </div>
@@ -131,16 +138,16 @@
         </section>
         <section id="history" class="view" hidden>
           <div class="page-heading">
-            <p class="eyebrow">YOUR ACTIVITY</p>
+            <p class="eyebrow">FAOLIYAT</p>
             <h2>Testlar tarixi</h2>
-            <p class="muted">Barcha urinishlaringiz va sarflagan vaqtingiz.</p>
+            <p class="muted">Oxirgi 100 ta urinish va sarflangan vaqt.</p>
           </div>
           <div id="historyList" class="panel loading">Yuklanmoqda...</div>
         </section>
         <section id="shop" class="view" hidden>
           <div class="page-heading">
-            <p class="eyebrow">REWARDS STORE</p>
-            <h2>KAISER Shop</h2>
+            <p class="eyebrow">TELEGRAM STARS</p>
+            <h2>KAISER do‘koni</h2>
             <p class="muted">Yig‘ilgan coinlar bilan premium testlarni oching.</p>
           </div>
           <div class="section-head">
@@ -154,40 +161,28 @@
         </section>
         <section id="profile" class="view" hidden>
           <div class="page-heading">
-            <p class="eyebrow">ACCOUNT</p>
+            <p class="eyebrow">HISOB</p>
             <h2>Profilim</h2>
           </div>
           <div id="profileCard" class="panel"></div>
           <button id="logout" class="secondary-btn">Chiqish</button>
         </section>
-        <section id="admin" class="view" hidden>
+        <section id="rewards" class="view" hidden>
           <div class="page-heading">
-            <p class="eyebrow">CONTROL CENTER</p>
-            <h2>Admin panel</h2>
-            <p class="muted">Foydalanuvchilar va test urinishlari statistikasi.</p>
+            <p class="eyebrow">KAISER CLUB</p>
+            <h2>Mukofotlar</h2>
           </div>
-          <div id="adminStats" class="stats-grid"></div>
-          <div class="section-head"><h3>Foydalanuvchilar</h3></div>
-          <div id="adminUsers" class="panel table-wrap"></div>
-          <div class="section-head"><h3>Test urinishlari</h3></div>
-          <div id="adminAttempts" class="panel table-wrap"></div>
-          <div class="section-head"><h3>Yangi test qo‘shish</h3></div>
-          <form id="addTestForm" class="panel form-grid">
-            <label>Test nomi<input name="title" required /></label
-            ><label>Fan<input name="subject" value="Matematika" /></label
-            ><label>Vaqt (daqiqada)<input name="duration" type="number" value="150" min="1" /></label
-            ><label>Coin narxi<input name="price" type="number" value="0" min="0" /></label
-            ><label
-              >Javoblar kaliti<textarea
-                name="key"
-                rows="6"
-                placeholder="1. A&#10;2. B&#10;..."
-                required
-              ></textarea></label
-            ><label>PDF fayl<input name="pdf" type="file" accept="application/pdf" /></label
-            ><button class="primary-btn" type="submit">Testni saqlash</button>
-            <p id="addTestMessage" class="muted"></p>
-          </form>
+          <div id="missionHero" class="missionHero"></div>
+          <div class="section-head">
+            <h3>Yutuqlar</h3>
+            <span class="subtle" id="claimTotal"></span>
+          </div>
+          <div id="missions" class="test-grid"></div>
+          <div class="section-head">
+            <h3>Coin tarixi</h3>
+            <span class="subtle">OXIRGI 100 TA</span>
+          </div>
+          <div class="panel" id="ledger"></div>
         </section>
         <section id="exam" class="view" hidden>
           <div class="exam-head">
@@ -213,7 +208,7 @@
         </section>
         <section id="result" class="view" hidden>
           <div class="result-card">
-            <p class="eyebrow">TEST COMPLETED</p>
+            <p class="eyebrow">TEST YAKUNLANDI</p>
             <h2>Natijangiz</h2>
             <div class="result-score" id="resultScore">0/0</div>
             <div id="resultPercent" class="result-percent">0%</div>
@@ -221,7 +216,8 @@
             <div class="result-meta" id="resultMeta"></div>
             <h3>Xatolar</h3>
             <div id="wrongAnswers"></div>
-            <button id="resultHome" class="primary-btn full">Bosh sahifaga qaytish</button>
+            <button id="resultRewards" class="secondary-btn full">Mukofotlarni ko‘rish</button
+            ><button id="resultHome" class="primary-btn full">Bosh sahifaga qaytish</button>
           </div>
         </section>
       </main>
@@ -230,14 +226,16 @@
           <svg class="navicon"><use href="#home" /></svg><small>Bosh sahifa</small></button
         ><button data-view="leaderboard">
           <svg class="navicon"><use href="#cup" /></svg><small>Reyting</small></button
+        ><button data-view="rewards">
+          <svg class="navicon"><use href="#gift" /></svg><small>Sovrinlar</small></button
         ><button data-view="shop">
-          <svg class="navicon"><use href="#bag" /></svg><small>Shop</small></button
+          <svg class="navicon"><use href="#bag" /></svg><small>Do‘kon</small></button
         ><button data-view="history">
           <svg class="navicon"><use href="#time" /></svg><small>Tarix</small>
         </button>
       </nav>
     </div>
-    <script src="script.js"></script>
-    <script src="attempt.js"></script>
+    <script src="script.js?v=23"></script>
+    <script src="attempt.js?v=23"></script>
   </body>
 </html>

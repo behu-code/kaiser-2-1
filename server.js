@@ -1,6 +1,7 @@
+import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
 import fs from 'node:fs';
 import { connectWebhook, webhookFailure } from './telegram-webhook.js';
-import { parseKey, validKey, questions, validAnswers, grade } from './exam.js';
+import { parseKey, questions, validAnswers, grade } from './exam.js';
 import crypto from 'node:crypto';
 import express from 'express';
 import { Pool } from 'pg';
@@ -13,14 +14,13 @@ const TOKEN = (process.env.BOT_TOKEN || '')
   .replace(/^BOT_TOKEN\s*=\s*/i, '')
   .replace(/^['"]|['"]$/g, '')
   .trim();
-const ADMIN_ID = String(process.env.ADMIN_ID || '');
+const ADMIN_ID = String(process.env.ADMIN_ID || '').trim();
 const WEBAPP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '';
 const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 if (SESSION_SECRET.length < 32 || /^(replace-with-|CHANGE_THIS)/i.test(SESSION_SECRET))
   throw Error('SESSION_SECRET uchun kamida 32 belgili maxfiy qiymat kiriting.');
 const DATABASE_URL = process.env.DATABASE_URL || '';
-const ENABLE_STARS_PAYMENTS = process.env.ENABLE_STARS_PAYMENTS === 'true';
 
 if (!DATABASE_URL) {
   console.error(
@@ -41,6 +41,11 @@ pool.on('error', (error) => console.warn('PostgreSQL ulanishi uzildi:', error.co
 const app = express();
 app.use(express.json({ limit: '22mb' }));
 app.use(express.urlencoded({ extended: false }));
+app.use('/admin', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(express.static('public'));
 app.use('/fonts', express.static('node_modules/@fontsource-variable/manrope/files'));
 app.use('/pdfjs', express.static('node_modules/pdfjs-dist/legacy/build'));
@@ -169,10 +174,10 @@ function verifySession(token) {
     return null;
   }
 }
-function makeSession(user) {
-  const payload = Buffer.from(
-    JSON.stringify({ user, exp: Math.floor(Date.now() / 1000) + 30 * 86400 }),
-  ).toString('base64url');
+function makeSession(user, ttl = 30 * 86400) {
+  const payload = Buffer.from(JSON.stringify({ user, exp: Math.floor(Date.now() / 1000) + ttl })).toString(
+    'base64url',
+  );
   const signature = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return `${payload}.${signature}`;
 }
@@ -202,11 +207,11 @@ function verifyWidgetLogin(data) {
   };
 }
 async function saveUser(tgUser) {
-  await pool.query(
+  const { rows } = await pool.query(
     `INSERT INTO users (telegram_id, first_name, last_name, username, photo_url, last_seen_at)
     VALUES ($1,$2,$3,$4,$5,NOW())
     ON CONFLICT (telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name, last_name=EXCLUDED.last_name,
-    username=EXCLUDED.username, photo_url=EXCLUDED.photo_url, last_seen_at=NOW()`,
+    username=EXCLUDED.username, photo_url=EXCLUDED.photo_url, last_seen_at=NOW() RETURNING is_blocked`,
     [
       String(tgUser.id),
       tgUser.first_name || '',
@@ -215,6 +220,7 @@ async function saveUser(tgUser) {
       tgUser.photo_url || null,
     ],
   );
+  return !rows[0].is_blocked || String(tgUser.id) === ADMIN_ID;
 }
 async function requireUser(req, res, next) {
   const initUser = verifyTelegramInitData(req.get('x-telegram-init-data') || '');
@@ -222,7 +228,8 @@ async function requireUser(req, res, next) {
   const tgUser = initUser || sessionUser;
   if (!tgUser?.id) return res.status(401).json({ error: 'Telegram orqali botning Open tugmasidan kiring.' });
   try {
-    await saveUser(tgUser);
+    if (!(await saveUser(tgUser)))
+      return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     req.tgUser = tgUser;
     next();
   } catch (e) {
@@ -245,10 +252,10 @@ const STAR_PACKAGES = [
   { id: 'plus', title: 'Plus', coins: 500, stars: 100 },
   { id: 'pro', title: 'Pro', coins: 1200, stars: 200 },
 ];
-app.get('/api/config', (_req, res) =>
+app.get('/api/config', async (_req, res) =>
   res.json({
     bot_username: TOKEN ? BOT_USERNAME : '',
-    stars_enabled: ENABLE_STARS_PAYMENTS && Boolean(TOKEN),
+    stars_enabled: Boolean(TOKEN) && (await sales(pool)),
     star_packages: STAR_PACKAGES.map(({ id, title, coins, stars }) => ({ id, title, coins, stars })),
   }),
 );
@@ -256,10 +263,11 @@ app.post('/api/auth/widget', async (req, res) => {
   const user = verifyWidgetLogin(req.body || {});
   if (!user?.id) return res.status(401).json({ error: 'Telegram login tekshiruvdan o‘tmadi.' });
   try {
-    await saveUser(user);
+    if (!(await saveUser(user)))
+      return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     res.json({ token: makeSession(user), user, admin: String(user.id) === ADMIN_ID });
   } catch (e) {
-    console.error(e);
+    console.error(e.code || e.name);
     res.sendStatus(500);
   }
 });
@@ -274,14 +282,16 @@ app.get('/api/health', async (_req, res) => {
 });
 app.post('/api/auth', requireUser, async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT telegram_id, first_name, last_name, username, photo_url, coins, created_at FROM users WHERE telegram_id=$1',
+    'SELECT telegram_id, coalesce(display_name,first_name) first_name, last_name, username, photo_url, coins, created_at FROM users WHERE telegram_id=$1',
     [String(req.tgUser.id)],
   );
   res.json({ user: rows[0], admin: String(req.tgUser.id) === ADMIN_ID });
 });
 app.get('/api/me', requireUser, async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT telegram_id, first_name, last_name, username, photo_url, coins, created_at FROM users WHERE telegram_id=$1',
+    `SELECT telegram_id,coalesce(display_name,first_name) first_name,last_name,username,photo_url,coins,created_at,
+(SELECT count(*) FROM test_attempts WHERE telegram_id=$1 AND status='completed') completed,
+(SELECT avg(percent) FROM test_attempts WHERE telegram_id=$1 AND status='completed') average FROM users WHERE telegram_id=$1`,
     [String(req.tgUser.id)],
   );
   res.json({ ...rows[0], admin: String(req.tgUser.id) === ADMIN_ID });
@@ -422,7 +432,7 @@ app.put('/api/tests/:id/draft', requireUser, async (req, res) => {
   res.json({ version: saved.draft_version });
 });
 app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
-  const id = Number(req.params.id),
+  const id = req.params.id,
     uid = String(req.tgUser.id),
     attemptId = req.body?.attempt_id;
   if (!validId(attemptId) || typeof req.body.answers !== 'object')
@@ -430,6 +440,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE', [uid]);
     const q = await client.query(
       `SELECT a.*,t.answer_key,t.duration_seconds,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
       WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3 FOR UPDATE OF a`,
@@ -478,7 +489,14 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     }
     const result = grade(a.answer_key, req.body.answers);
     const percent = result.total ? (result.score / result.total) * 100 : 0;
-    const earned = coinsFor(percent);
+    const previous = await client.query(
+      "SELECT id FROM test_attempts WHERE test_id=$1 AND telegram_id=$2 AND status='completed' LIMIT 1",
+      [id, uid],
+    );
+    const answered = Object.values(req.body.answers)
+      .flat()
+      .some((x) => x.trim());
+    const earned = previous.rowCount || !answered ? 0 : Math.max(5, coinsFor(percent));
     await client.query(
       `UPDATE test_attempts SET status='completed',submitted_at=NOW(),elapsed_seconds=$1,score=$2,total=$3,percent=$4,coins_earned=$5,answers=$6::jsonb WHERE id=$7`,
       [elapsed, result.score, result.total, percent, earned, JSON.stringify(req.body.answers), attemptId],
@@ -492,7 +510,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     }
     const rank = await client.query(
       `SELECT position FROM (SELECT telegram_id, RANK() OVER (ORDER BY ROUND(AVG(percent),1) DESC, COUNT(*) DESC) AS position
-      FROM test_attempts WHERE status='completed' GROUP BY telegram_id) r WHERE telegram_id=$1`,
+      FROM test_attempts JOIN users USING(telegram_id) WHERE status='completed' AND NOT is_blocked GROUP BY telegram_id) r WHERE telegram_id=$1`,
       [uid],
     );
     const user = await client.query('SELECT coins FROM users WHERE telegram_id=$1', [uid]);
@@ -513,10 +531,11 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
   }
 });
 app.get('/api/leaderboard', requireUser, async (_req, res) => {
-  const { rows } = await pool.query(`SELECT u.telegram_id,u.first_name,u.username,COUNT(a.id)::int AS tests,
+  const { rows } =
+    await pool.query(`SELECT u.telegram_id,coalesce(u.display_name,u.first_name) first_name,u.username,COUNT(a.id)::int AS tests,
     ROUND(AVG(a.percent),1) AS average_percent,COALESCE(SUM(a.coins_earned),0)::int AS earned
     FROM users u JOIN test_attempts a ON a.telegram_id=u.telegram_id AND a.status='completed'
-    GROUP BY u.telegram_id ORDER BY average_percent DESC NULLS LAST, tests DESC LIMIT 50`);
+    WHERE NOT u.is_blocked GROUP BY u.telegram_id ORDER BY average_percent DESC NULLS LAST, tests DESC LIMIT 50`);
   res.json(rows);
 });
 app.get('/api/history', requireUser, async (req, res) => {
@@ -537,10 +556,11 @@ app.get('/api/coins', requireUser, async (req, res) => {
 });
 app.post('/api/shop/unlock/:id', requireUser, async (req, res) => {
   const uid = String(req.tgUser.id),
-    id = Number(req.params.id),
+    id = req.params.id,
     client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const u = await client.query('SELECT coins FROM users WHERE telegram_id=$1 FOR UPDATE', [uid]);
     const t = await client.query(
       'SELECT id,coin_price FROM tests WHERE id=$1 AND is_active=true FOR UPDATE',
       [id],
@@ -562,7 +582,10 @@ app.post('/api/shop/unlock/:id', requireUser, async (req, res) => {
       await client.query('COMMIT');
       return res.json({ ok: true, unlocked: true });
     }
-    const u = await client.query('SELECT coins FROM users WHERE telegram_id=$1 FOR UPDATE', [uid]);
+    if (req.body?.price !== undefined && price !== req.body.price) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Narx o‘zgardi. Testlarni yangilang.' });
+    }
     if (Number(u.rows[0].coins) < price) {
       await client.query('ROLLBACK');
       return res.status(402).json({ error: 'Coin yetarli emas.', balance: u.rows[0].coins, price });
@@ -585,14 +608,16 @@ app.post('/api/shop/unlock/:id', requireUser, async (req, res) => {
 
 // Telegram Stars: paket narxlari serverda qat'iy belgilanadi; client summa yubora olmaydi.
 app.post('/api/stars/create', requireUser, async (req, res) => {
-  if (!ENABLE_STARS_PAYMENTS || !bot)
+  if (!bot || !(await sales(pool)))
     return res.status(503).json({ error: 'Stars to‘lovlari hozircha o‘chiq.' });
+  if (req.body?.accepted !== true)
+    return res.status(400).json({ error: 'Avval xarid shartlarini tasdiqlang.' });
   const pack = STAR_PACKAGES.find((x) => x.id === req.body.package_id);
   if (!pack) return res.status(400).json({ error: 'Coin paketi topilmadi.' });
   const uid = String(req.tgUser.id);
   const payload = `ks_${crypto.randomBytes(18).toString('hex')}`;
-  await pool.query(
-    'INSERT INTO star_payments (telegram_id,payload,package_id,coins,stars) VALUES ($1,$2,$3,$4,$5)',
+  const order = await pool.query(
+    'INSERT INTO star_payments (telegram_id,payload,package_id,coins,stars) VALUES ($1,$2,$3,$4,$5) RETURNING id',
     [uid, payload, pack.id, pack.coins, pack.stars],
   );
   try {
@@ -604,12 +629,12 @@ app.post('/api/stars/create', requireUser, async (req, res) => {
       'XTR',
       [{ label: `${pack.coins} Coins`, amount: pack.stars }],
     );
-    res.json({ invoice_url: invoice, coins: pack.coins, stars: pack.stars });
+    res.json({ order_id: order.rows[0].id, invoice_url: invoice, coins: pack.coins, stars: pack.stars });
   } catch (e) {
     await pool.query("UPDATE star_payments SET status='cancelled' WHERE payload=$1 AND status='pending'", [
       payload,
     ]);
-    console.error('Stars invoice error:', e);
+    console.error('Stars invoice error', e.error_code);
     res.status(502).json({ error: 'Telegram invoice yaratilmadi. Keyinroq urinib ko‘ring.' });
   }
 });
@@ -630,14 +655,6 @@ app.get('/api/admin/overview', requireUser, requireAdmin, async (_req, res) => {
     average: Number(a.rows[0].avg),
   });
 });
-app.get('/api/admin/users', requireUser, requireAdmin, async (_req, res) => {
-  const { rows } =
-    await pool.query(`SELECT u.telegram_id,u.first_name,u.last_name,u.username,u.coins,u.created_at,u.last_seen_at,
-    COUNT(a.id)::int AS attempts,ROUND(AVG(a.percent),1) AS average_percent
-    FROM users u LEFT JOIN test_attempts a ON a.telegram_id=u.telegram_id AND a.status='completed'
-    GROUP BY u.telegram_id ORDER BY u.last_seen_at DESC LIMIT 500`);
-  res.json(rows);
-});
 app.get('/api/admin/attempts', requireUser, requireAdmin, async (_req, res) => {
   const { rows } =
     await pool.query(`SELECT a.id,u.telegram_id,u.first_name,u.username,t.title,a.started_at,a.submitted_at,a.elapsed_seconds,a.score,a.total,a.percent,a.coins_earned,
@@ -645,155 +662,87 @@ app.get('/api/admin/attempts', requireUser, requireAdmin, async (_req, res) => {
     FROM test_attempts a JOIN users u ON u.telegram_id=a.telegram_id JOIN tests t ON t.id=a.test_id ORDER BY a.started_at DESC LIMIT 1000`);
   res.json(rows);
 });
-app.post('/api/admin/tests', requireUser, requireAdmin, async (req, res) => {
-  const {
-    title,
-    subject = 'Matematika',
-    answer_key,
-    pdf_base64,
-    pdf_name,
-    duration_seconds = 9000,
-    coin_price = 0,
-  } = req.body;
-  if (!title || !validKey(answer_key))
-    return res.status(400).json({ error: 'Test nomi va answer_key kerak.' });
-  let pdf = null;
-  if (pdf_base64) {
-    pdf = Buffer.from(pdf_base64, 'base64');
-    if (pdf.length > 15 * 1024 * 1024)
-      return res.status(413).json({ error: 'PDF 15 MB dan kichik bo‘lishi kerak.' });
-  }
-  const { rows } = await pool.query(
-    `INSERT INTO tests (title,subject,answer_key,pdf_data,pdf_name,duration_seconds,coin_price)
-    VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7) RETURNING id,title`,
-    [
-      title,
-      subject,
-      JSON.stringify(answer_key),
-      pdf,
-      pdf_name || 'test.pdf',
-      Math.max(60, Number(duration_seconds) || 9000),
-      Math.max(0, Number(coin_price) || 0),
-    ],
-  );
-  res.json(rows[0]);
+platform({
+  app,
+  pool,
+  requireUser,
+  requireAdmin,
+  ADMIN_ID,
+  makeSession,
+  botReady: () => Boolean(bot),
+  getBot: () => bot,
+  packages: STAR_PACKAGES,
 });
-app.post('/api/admin/tests/from-key-text', requireUser, requireAdmin, async (req, res) => {
-  const {
-    title,
-    subject = 'Matematika',
-    key_text,
-    pdf_base64,
-    pdf_name,
-    duration_seconds = 9000,
-    coin_price = 0,
-  } = req.body;
-  const key = parseKey(key_text || '');
-  if (!title || !Object.keys(key).length)
-    return res.status(400).json({ error: 'Test nomi yoki javob kaliti noto‘g‘ri.' });
-  const pdf = pdf_base64 ? Buffer.from(pdf_base64, 'base64') : null;
-  if (pdf && pdf.length > 15 * 1024 * 1024)
-    return res.status(413).json({ error: 'PDF hajmi 15 MB dan oshmasligi kerak.' });
-  const { rows } = await pool.query(
-    `INSERT INTO tests (title,subject,answer_key,pdf_data,pdf_name,duration_seconds,coin_price) VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7) RETURNING id,title`,
-    [
-      title,
-      subject,
-      JSON.stringify(key),
-      pdf,
-      pdf_name || 'test.pdf',
-      Math.max(60, Number(duration_seconds) || 9000),
-      Math.max(0, Number(coin_price) || 0),
-    ],
-  );
-  res.json(rows[0]);
-});
-app.delete('/api/admin/tests/:id', requireUser, requireAdmin, async (req, res) => {
-  await pool.query('UPDATE tests SET is_active=false WHERE id=$1', [req.params.id]);
-  res.json({ ok: true });
-});
-
 app.use((err, _req, res, _next) => {
-  console.error(err);
+  if (err.httpCode) return res.status(err.httpCode).json({ error: err.message });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Fayl juda katta.' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Noto‘g‘ri so‘rov.' });
+  console.error('KAISER API', err.code || err.name);
   res.status(500).json({ error: 'Server xatosi. Loglarni tekshiring.' });
 });
 
 await migrate();
+await upgrade(pool);
 
 let bot;
 if (TOKEN) {
   bot = new Bot(TOKEN);
   let pendingTestId = null;
   bot.on('pre_checkout_query', async (ctx) => {
-    const q = ctx.preCheckoutQuery;
-    const { rows } = await pool.query(
-      "SELECT telegram_id,stars FROM star_payments WHERE payload=$1 AND status='pending'",
-      [q.invoice_payload],
+    const allowed = await checkout(pool, ctx.preCheckoutQuery);
+    return ctx.answerPreCheckoutQuery(
+      allowed,
+      allowed ? {} : { error_message: 'Xarid eskirgan yoki to‘lovlar o‘chiq. Do‘konni yangilang.' },
     );
-    const payment = rows[0];
-    if (
-      !payment ||
-      String(payment.telegram_id) !== String(q.from.id) ||
-      q.currency !== 'XTR' ||
-      Number(q.total_amount) !== Number(payment.stars)
-    ) {
-      return ctx.answerPreCheckoutQuery(false, 'To‘lov ma’lumotlari tasdiqlanmadi.');
-    }
-    await ctx.answerPreCheckoutQuery(true);
   });
   bot.on('message:successful_payment', async (ctx) => {
-    const payment = ctx.msg.successful_payment;
-    const uid = String(ctx.from.id);
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const q = await client.query(
-        'SELECT * FROM star_payments WHERE payload=$1 AND telegram_id=$2 FOR UPDATE',
-        [payment.invoice_payload, uid],
-      );
-      const row = q.rows[0];
-      if (
-        !row ||
-        row.status === 'paid' ||
-        payment.currency !== 'XTR' ||
-        Number(payment.total_amount) !== Number(row.stars)
-      ) {
-        await client.query('ROLLBACK');
-        return ctx.reply(
-          'To‘lov qaydi topilmadi yoki avval qayta ishlangan. Yordam uchun admin bilan bog‘laning.',
-        );
-      }
-      await client.query(
-        "UPDATE star_payments SET status='paid',telegram_charge_id=$1,paid_at=NOW() WHERE id=$2",
-        [payment.telegram_payment_charge_id, row.id],
-      );
-      await client.query('UPDATE users SET coins=coins+$1 WHERE telegram_id=$2', [row.coins, uid]);
-      await client.query(
-        'INSERT INTO coin_ledger (telegram_id,amount,reason,reference_id) VALUES ($1,$2,$3,$4)',
-        [uid, row.coins, 'Telegram Stars orqali coin xaridi', String(row.id)],
-      );
-      await client.query('COMMIT');
-      await ctx.reply(
-        `To‘lov muvaffaqiyatli! ${row.coins} KAISER Coins balansingizga qo‘shildi. Ilovani yangilang.`,
-      );
-    } catch (e) {
-      await client.query('ROLLBACK');
-      console.error('Successful Stars payment processing failed:', e);
-      await ctx.reply(
-        'To‘lov qabul qilindi, ammo balans yangilanishida xatolik yuz berdi. Admin bilan bog‘laning.',
-      );
-    } finally {
-      client.release();
-    }
+    const order = await settle(pool, ctx.from.id, ctx.msg.successful_payment);
+    if (order)
+      await ctx.reply(`Xarid #${order.id} tasdiqlandi. +${order.coins} coin. Yordam uchun /paysupport`);
   });
-  const admin = (ctx) => ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
+  bot.on('message:refunded_payment', (ctx) => refund(pool, ctx.msg.refunded_payment));
+  const admin = (ctx) => ctx.chat?.type === 'private' && ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
+  bot.command('admin', async (ctx) => {
+    if (!admin(ctx)) return;
+    await saveUser(ctx.from);
+    const link = new URL('/admin/', WEBAPP_URL).href;
+    return ctx.reply('KAISER boshqaruv paneli. Kompyuterda kirish uchun /code yuboring.', {
+      reply_markup: new InlineKeyboard().webApp('Admin panelni ochish', link),
+    });
+  });
+  bot.command('code', async (ctx) => {
+    if (!admin(ctx)) return;
+    await saveUser(ctx.from);
+    const code = await accessCode(pool, ADMIN_ID);
+    return ctx.reply(
+      `Faqat o‘zingiz uchun. Kodni hech kimga bermang. 5 daqiqa, bir marta ishlaydi.\n<code>${code}</code>`,
+      { parse_mode: 'HTML', protect_content: true },
+    );
+  });
+  bot.command('terms', (ctx) =>
+    ctx.reply(
+      'Coin faqat KAISER ichida test ochish uchun. Pulga aylantirilmaydi. Narx Stars hisobida ko‘rsatiladi. To‘lov tasdiqlangach coin beriladi. Xarid yoki pulni qaytarish haqida savol bo‘lsa /paysupport orqali yozing.',
+    ),
+  );
+  bot.command('paysupport', async (ctx) => {
+    if (ctx.chat.type !== 'private') return;
+    if (!ctx.match)
+      return ctx.reply(
+        'Xarid raqami va muammoni bir xabarda yuboring. Masalan /paysupport #23 coin kelmadi. Parol yoki kod yubormang.',
+      );
+    await pool.query(
+      `INSERT INTO payment_support(telegram_id,message) VALUES($1,$2) ON CONFLICT(telegram_id) DO UPDATE SET message=left(payment_support.message,1200)||E'\\n'||excluded.message,opened_at=date_trunc('milliseconds',now()),closed=false`,
+      [ctx.from.id, ctx.match.slice(0, 1000)],
+    );
+    return ctx.reply('Murojaatingiz adminga yuborildi.');
+  });
   bot.command('start', async (ctx) => {
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL)
       : undefined;
     await ctx.reply(
       admin(ctx)
-        ? 'KAISER Admin. PDF test yuborishingiz mumkin. Caption: Test nomi | Fan. Keyin javoblar kalitini yuboring. /stats — statistika.'
+        ? 'KAISER Admin. /admin — boshqaruv paneli. PDF test yuborishingiz mumkin. Caption: Test nomi | Fan. Keyin javoblar kalitini yuboring. /stats — statistika.'
         : 'KAISER test platformasiga xush kelibsiz. Ilovani ochish uchun tugmani bosing.',
       { reply_markup: kb },
     );
@@ -820,6 +769,7 @@ if (TOKEN) {
     const response = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`);
     if (!response.ok) return ctx.reply('PDF yuklab olinmadi.');
     const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.subarray(0, 5).toString() !== '%PDF-') return ctx.reply('PDF faylni tekshiring.');
     if (bytes.length > 15 * 1024 * 1024) return ctx.reply('PDF 15 MB dan kichik bo‘lishi kerak.');
     const r = await pool.query(
       'INSERT INTO tests (title,subject,pdf_data,pdf_name,answer_key) VALUES ($1,$2,$3,$4,$5) RETURNING id',
