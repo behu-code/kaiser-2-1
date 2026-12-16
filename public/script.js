@@ -7,6 +7,8 @@ let sessionToken = sessionStorage.getItem('kaiser_admin_return') || localStorage
 let currentUser = null,
   isAdmin = false;
 let testsCache = [];
+let selectedSubject = null;
+const subjects = window.KaiserSubjects;
 const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'result'];
 function showView(id) {
   $('profileBtn').disabled = id === 'exam';
@@ -162,6 +164,7 @@ async function refreshDashboard() {
     $('welcomeName').textContent = me.first_name || 'O‘quvchi';
     currentUser = me;
     testsCache = tests;
+    renderSubjects();
     $('coinBalance').textContent = me.coins;
     $('statCoins').textContent = me.coins;
     $('statTests').textContent = me.completed || 0;
@@ -172,6 +175,53 @@ async function refreshDashboard() {
     toast(e.message);
   }
 }
+function renderSubjects() {
+  const catalog = subjects.list(testsCache);
+  const grid = $('subjectGrid');
+  if (selectedSubject && !catalog.some(item => item.key === selectedSubject)) selectedSubject = null;
+  $('subjectTotal').textContent = testsCache.length + ' ta test';
+  grid.replaceChildren();
+  for (const item of catalog) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'subject-card subject-' + item.accent;
+    b.dataset.subject = item.key;
+    b.setAttribute('aria-pressed', String(selectedSubject === item.key));
+    const icon = document.createElement('span');
+    icon.className = 'subject-icon';
+    icon.setAttribute('aria-hidden','true');
+    icon.textContent = item.glyph;
+    const copy = document.createElement('span');
+    copy.className = 'subject-copy';
+    const name = document.createElement('strong');
+    name.textContent = item.name;
+    const count = document.createElement('small');
+    count.textContent = item.count + ' ta test';
+    copy.append(name,count);
+    const arrow = document.createElement('span');
+    arrow.className = 'subject-arrow';
+    arrow.setAttribute('aria-hidden','true');
+    arrow.textContent = '›';
+    b.append(icon,copy,arrow);
+    b.onclick = () => {
+      selectedSubject = item.key;
+      $('search').value = '';
+      $('filter').value = 'all';
+      for (const card of grid.querySelectorAll('button')) card.setAttribute('aria-pressed',String(card.dataset.subject === selectedSubject));
+      renderTests();
+      const heading = $('subjectTests');
+      if (heading.getBoundingClientRect().top > innerHeight - 180) heading.scrollIntoView({behavior:'smooth',block:'start'});
+    };
+    grid.appendChild(b);
+  }
+}
+$('changeSubject').onclick = () => {
+  selectedSubject = null;
+  renderSubjects();
+  renderTests();
+  $('subjectCatalog').scrollIntoView({behavior:'smooth',block:'start'});
+  $('subjectGrid').querySelector('button')?.focus({preventScroll:true});
+};
 function renderTests() {
   const box = $('testList'),
     query = $('search').value.trim().toLowerCase(),
@@ -181,7 +231,13 @@ function renderTests() {
   $('welcomeHint').textContent = count
     ? `${count} ta testni davom ettirishingiz mumkin.`
     : 'Bugun qaysi testni ishlaysiz?';
-  const tests = testsCache
+  const catalog = subjects.list(testsCache);
+  const selected = catalog.find(item => item.key === selectedSubject);
+  $('subjectTests').hidden = !selected;
+  if (!selected) { $('totalTests').textContent = ''; return; }
+  $('selectedSubjectTitle').textContent = selected.name + ' testlari';
+  const subjectTests = testsCache.filter(t => subjects.key(t.subject) === selectedSubject);
+  const tests = subjectTests
     .filter(
       (t) =>
         (t.title + ' ' + t.subject).toLowerCase().includes(query) &&
@@ -189,22 +245,22 @@ function renderTests() {
           (filter === 'resumable' ? t.resumable : filter === 'free' ? t.coin_price === 0 : t.coin_price > 0)),
     )
     .sort((a, b) => Number(b.resumable) - Number(a.resumable));
-  $('totalTests').textContent = tests.length + ' TA TEST';
+  $('totalTests').textContent = tests.length + ' / ' + subjectTests.length + ' ta test';
   if (!tests.length) {
     box.innerHTML =
       '<div class="empty">' +
-      (testsCache.length
+      (subjectTests.length
         ? 'Mos test topilmadi. Qidiruv yoki filtrni o‘zgartiring.'
         : isAdmin
-          ? 'Hozircha test yo‘q. Profil → Admin panel → Test yuklash orqali boshlang.'
-          : 'Hozircha test yo‘q.') +
+          ? 'Bu fan uchun hali test yuklanmagan. Admin panel orqali test qo‘shing.'
+          : 'Bu fan uchun hali test yuklanmagan.') +
       '</div>';
     return;
   }
   tests.forEach((t) => {
     const card = document.createElement('article');
     card.className = 'test-card' + (t.resumable ? ' resume' : '');
-    card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(t.subject)}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
+    card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(subjects.canonical(t.subject))}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
  <h4>${escapeHtml(t.title)}</h4><p>${t.question_count} ta savol · ${Math.round(t.duration_seconds / 60)} daqiqa</p>
  <button class="primary-btn full">${t.unlocked ? (t.resumable ? 'Davom ettirish' : 'Testni boshlash') : `${t.coin_price} coin bilan ochish`} <span aria-hidden="true">→</span></button>`;
     card.querySelector('button').onclick = () => (t.unlocked ? startTest(t) : unlockTest(t));

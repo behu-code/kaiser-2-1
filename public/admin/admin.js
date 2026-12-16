@@ -331,7 +331,7 @@ $('add').onclick = () => editor();
 function editor(t) {
   open(`<h2>${t ? 'Testni tahrirlash' : 'Test yuklash'}</h2><form id="editor">
  <label>Test nomi<input required name="title" maxlength="120" value="${esc(t?.title)}" placeholder="Algebra · 01"></label>
- <label>Fan<input required name="subject" maxlength="50" list="subjects" value="${esc(t?.subject || 'Matematika')}"></label><datalist id="subjects"><option>Matematika</option><option>Ingliz tili</option></datalist>
+ <label>Fan<input required name="subject" maxlength="50" list="subjects" value="${esc(t?.subject || 'Matematika')}"></label><datalist id="subjects">${window.KaiserSubjects.list().map(item => `<option value="${esc(item.name)}"></option>`).join('')}</datalist><small>Ro‘yxatdan fan tanlang yoki yangi fan nomini kiriting.</small>
  <div class="fields"><label>Vaqt · daqiqa<input name="minutes" type="number" min="1" max="1440" required value="${t ? Math.round(t.duration_seconds / 60) : 60}"></label>
  <label>Narx · coin<input name="price" type="number" min="0" max="100000" required value="${t?.coin_price || 0}"></label></div>
  <small>0 coin — bepul test.</small>
@@ -365,7 +365,7 @@ function editor(t) {
   bind('editor', async (d) => {
     const body = {
       title: d.title,
-      subject: d.subject,
+      subject: window.KaiserSubjects.canonical(d.subject),
       duration_seconds: Number(d.minutes) * 60,
       coin_price: Number(d.price),
     };
