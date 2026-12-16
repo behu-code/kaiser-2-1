@@ -3,6 +3,7 @@ import { parseKey, validKey } from './exam.js';
 
 export async function upgrade(pool) {
   await pool.query(`
+ ALTER TABLE tests ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
  ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text;
  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false;
  CREATE TABLE IF NOT EXISTS kaiser_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), stars boolean NOT NULL);
@@ -291,7 +292,7 @@ export function platform({
   app.get('/api/admin/tests', async (req, res) => {
     res.json(
       (
-        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,
+        await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,
  (SELECT count(*) FROM jsonb_object_keys(answer_key)) questions,(SELECT count(*) FROM test_attempts a WHERE a.test_id=t.id AND status='completed') attempts
  FROM tests t ORDER BY id DESC`)
       ).rows,
@@ -338,37 +339,68 @@ export function platform({
       }),
     );
   });
+  // Lock the test before changing availability or content; existing answers stay tied to the original key.
+  async function ensureNoLiveAttempts(c, id, duration) {
+    if (await one(c, `SELECT id FROM test_attempts WHERE test_id=$1 AND status='in_progress'
+      AND started_at+($2::int+120)*interval '1 second'>now() LIMIT 1`, [id, duration]))
+      fail(409, 'Testni hozir yechishyapti. Urinishlar yakunlangach qayta urinib ko‘ring.');
+  }
   app.patch('/api/admin/tests/:id', async (req, res) => {
-    const id = req.params.id,
-      values = metadata(req.body || {}),
-      active = req.body.is_active;
+    const id = req.params.id, body = req.body || {}, values = metadata(body), active = body.is_active;
     if (typeof active !== 'boolean') fail(400, 'Test holati noto‘g‘ri.');
-    res.json(
-      await transaction(pool, async (c) => {
-        const t = await one(
-          c,
-          `SELECT duration_seconds,coin_price,answer_key<>'{}'::jsonb AS ready FROM tests WHERE id=$1 FOR UPDATE`,
-          [id],
-        );
-        if (!t) fail(404, 'Test topilmadi.');
-        if (active && !t.ready) fail(409, 'Avval botga javob kalitini yuboring.');
-        if (
-          (!active || values[2] !== t.duration_seconds || values[3] !== t.coin_price) &&
-          (await one(
-            c,
-            `SELECT id FROM test_attempts WHERE test_id=$1 AND status='in_progress' AND started_at+($2::int+120)*interval '1 second'>now() LIMIT 1`,
-            [id, t.duration_seconds],
-          ))
-        )
-          fail(409, 'Testni hozir yechishyapti. Urinishlar yakunlangach qayta urinib ko‘ring.');
-        await audit(c, ADMIN_ID, active ? 'Test saqlandi' : 'Test arxivlandi', values[0]);
-        return one(
-          c,
-          'UPDATE tests SET title=$1,subject=$2,duration_seconds=$3,coin_price=$4,is_active=$5 WHERE id=$6 RETURNING id',
-          [...values, active, id],
-        );
-      }),
-    );
+    const replacePdf = body.pdf_base64 !== undefined;
+    const replaceKey = body.key_text !== undefined;
+    let pdf = null, key = null;
+    if (replacePdf) {
+      if (typeof body.pdf_base64 !== 'string' || !body.pdf_base64) fail(400, 'PDF faylni tanlang.');
+      pdf = Buffer.from(body.pdf_base64, 'base64');
+      if (pdf.length > 15 * 1024 * 1024) fail(413, 'PDF 15 MB dan oshmasligi kerak.');
+      if (pdf.subarray(0, 5).toString() !== '%PDF-') fail(400, 'PDF faylni tekshiring.');
+    }
+    if (replaceKey) {
+      key = parseKey(name(body.key_text, 100000));
+      if (!validKey(key)) fail(400, 'Javob kaliti noto‘g‘ri.');
+    }
+    res.json(await transaction(pool, async (c) => {
+      const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key FROM tests WHERE id=$1 FOR UPDATE', [id]);
+      if (!t) fail(404, 'Test topilmadi.');
+      if (active && !validKey(key || t.answer_key)) fail(409, 'Avval javob kalitini kiriting.');
+      if (!active || replacePdf || replaceKey || values[2] !== t.duration_seconds || values[3] !== t.coin_price)
+        await ensureNoLiveAttempts(c, id, t.duration_seconds);
+      if (replacePdf || replaceKey) {
+        const used = await one(c, `SELECT (EXISTS(SELECT 1 FROM test_attempts WHERE test_id=$1) OR
+          EXISTS(SELECT 1 FROM user_test_unlocks WHERE test_id=$1)) AS used`, [id]);
+        if (used.used) {
+          const next = await one(c, `INSERT INTO tests(title,subject,duration_seconds,coin_price,is_active,answer_key,pdf_data,pdf_name)
+            SELECT $1,$2,$3,$4,$5,COALESCE($6::jsonb,answer_key),
+            CASE WHEN $7::bytea IS NULL THEN pdf_data ELSE $7::bytea END,
+            CASE WHEN $7::bytea IS NULL THEN pdf_name ELSE $8::text END
+            FROM tests WHERE id=$9 RETURNING id`,
+            [...values,active,key ? JSON.stringify(key) : null,pdf,replacePdf ? (name(body.pdf_name,200)||'test.pdf') : null,id]);
+          await c.query('UPDATE tests SET is_active=false WHERE id=$1', [id]);
+          await c.query('INSERT INTO user_test_unlocks(telegram_id,test_id) SELECT telegram_id,$2 FROM user_test_unlocks WHERE test_id=$1 ON CONFLICT DO NOTHING', [id,next.id]);
+          await audit(c, ADMIN_ID, 'Test yangi versiyasi', id+' → '+next.id);
+          return {id:next.id,version_created:true};
+        }
+      }
+      await audit(c, ADMIN_ID, active ? 'Test saqlandi / faollashtirildi' : 'Test arxivlandi', id);
+      return one(c, `UPDATE tests SET title=$1,subject=$2,duration_seconds=$3,coin_price=$4,is_active=$5,
+        deleted_at=NULL,answer_key=COALESCE($6::jsonb,answer_key),
+        pdf_data=COALESCE($7::bytea,pdf_data),pdf_name=CASE WHEN $7::bytea IS NULL THEN pdf_name ELSE $8::text END
+        WHERE id=$9 RETURNING id`, [...values,active,key ? JSON.stringify(key) : null,pdf,replacePdf ? (name(body.pdf_name,200)||'test.pdf') : null,id]);
+    }));
+  });
+  // Recoverable deletion: hide from public list and preserve all attempts, unlocks and reports.
+  app.delete('/api/admin/tests/:id', async (req,res) => {
+    const id=req.params.id;
+    res.json(await transaction(pool, async c => {
+      const t=await one(c,'SELECT id,duration_seconds FROM tests WHERE id=$1 FOR UPDATE',[id]);
+      if(!t) fail(404,'Test topilmadi.');
+      await ensureNoLiveAttempts(c,id,t.duration_seconds);
+      await c.query('UPDATE tests SET is_active=false,deleted_at=COALESCE(deleted_at,now()) WHERE id=$1',[id]);
+      await audit(c,ADMIN_ID,'Test o‘chirildi (tiklanadigan)',id);
+      return {id,deleted:true};
+    }));
   });
   app.get('/api/admin/sales', async (req, res) => {
     const payments = (

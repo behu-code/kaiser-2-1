@@ -289,12 +289,12 @@ function results(data) {
 function tests(data) {
   box.innerHTML =
     '<div class="tools"><input type="search" id="find" placeholder="Test nomi yoki fan"><label class="check"><input id="archive" type="checkbox"> Arxiv (' +
-    data.filter((t) => !t.is_active).length +
-    ')</label></div><div id="rows"></div>';
+    data.filter((t) => !t.is_active && !t.deleted_at).length +
+    ')</label><label class="check"><input id="deleted" type="checkbox"> O‘chirilgan (' + data.filter(t => t.deleted_at).length + ')</label></div><div id="rows"></div>';
   function draw() {
     const shown = data.filter(
       (t) =>
-        !t.is_active === $('archive').checked &&
+        ($('deleted').checked ? !!t.deleted_at : !t.deleted_at && !t.is_active === $('archive').checked) &&
         [t.title, t.subject].join(' ').toLowerCase().includes($('find').value.toLowerCase()),
     );
     $('rows').innerHTML = table(
@@ -305,15 +305,26 @@ function tests(data) {
         Math.round(t.duration_seconds / 60),
         t.coin_price ? money(t.coin_price) + ' coin' : 'Bepul',
         t.attempts,
-        `<button data-edit="${t.id}">Tahrirlash</button>`,
+        `<button data-edit="${t.id}">Tahrirlash</button> ${t.deleted_at ? `<button data-state="${t.id}">Tiklash</button>` : `<button data-state="${t.id}">${t.is_active ? "Arxivlash" : "Faollashtirish"}</button> <button data-delete="${t.id}">O‘chirish</button>`}`,
       ]),
       'Test topilmadi. Yangi test uchun “Test yuklash”ni bosing.',
     );
     box
       .querySelectorAll('[data-edit]')
-      .forEach((b) => (b.onclick = () => editor(shown.find((t) => t.id === b.dataset.edit))));
+      .forEach((b) => (b.onclick = () => editor(shown.find((t) => String(t.id) === b.dataset.edit))));
+    box.querySelectorAll('[data-state]').forEach(b => b.onclick = async () => {
+      const t = shown.find(t => String(t.id) === b.dataset.state);
+      if (!t || !confirm('Test holati o‘zgartirilsinmi? Eski natijalar saqlanadi.')) return;
+      b.disabled=true;
+      try { await api('tests/'+t.id,{title:t.title,subject:t.subject,duration_seconds:t.duration_seconds,coin_price:t.coin_price,is_active:!t.is_active},'PATCH'); toast('Test holati saqlandi'); await navigate('tests'); } catch(e) {toast(e.message);b.disabled=false;}
+    });
+    box.querySelectorAll('[data-delete]').forEach(b => b.onclick=async()=>{
+      if(!confirm('Test o‘chirilsinmi? Natijalar saqlanadi, testni O‘chirilgan bo‘limidan tiklash mumkin.'))return;
+      b.disabled=true;
+      try{await api('tests/'+b.dataset.delete,undefined,'DELETE');toast('Test o‘chirildi');await navigate('tests');}catch(e){toast(e.message);b.disabled=false;}
+    });
   }
-  $('find').oninput = $('archive').onchange = draw;
+  $('find').oninput = $('archive').onchange = $('deleted').onchange = draw;
   draw();
 }
 $('add').onclick = () => editor();
@@ -327,7 +338,9 @@ function editor(t) {
  ${
    t
      ? `<label class="check"><input type="checkbox" name="active" ${t.is_active ? 'checked' : ''}> Testni ilovada ko‘rsatish</label>
- <p>Belgi olib tashlansa, test arxivga o‘tadi. Eski natijalar saqlanadi. PDF yoki kalit o‘zgarsa, yangi test yuklang.</p>`
+ <label>Yangi PDF (ixtiyoriy, 15 MB gacha)<input type="file" accept=".pdf,application/pdf" name="pdf"></label>
+ <label>Yangi javoblar kaliti (ixtiyoriy)<textarea rows="5" name="key_text" maxlength="100000" placeholder="1. A&#10;2. B&#10;36. 2 | 0.5"></textarea></label>
+ <p>Bo‘sh qoldirilsa, PDF va kalit o‘zgarmaydi. Ishlangan testda yangi PDF yoki kalit alohida versiya yaratadi. Eski test arxivlanadi, natijalar va sotib olingan ruxsatlar saqlanadi.</p>`
      : `<label>Savollar · PDF (15 MB gacha)<input type="file" accept=".pdf,application/pdf" name="pdf"></label>
  <small>Savollar alohida tarqatilgan bo‘lsa, PDF shart emas.</small>
  <label>Javoblar kaliti<textarea rows="5" required name="key_text" maxlength="100000" placeholder="1-3. ABC&#10;4. D&#10;33. AC&#10;36. 2 | 0.5"></textarea></label>
@@ -357,7 +370,15 @@ function editor(t) {
       coin_price: Number(d.price),
     };
     if (t) {
-      await api('tests/' + t.id, { ...body, is_active: !!d.active }, 'PATCH');
+      if (d.pdf.size) {
+        if (d.pdf.size > 15 * 1024 * 1024) throw Error('Fayl 15 MB dan katta.');
+        body.pdf_name=d.pdf.name;
+        body.pdf_base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('PDF o‘qilmadi.'));reader.readAsDataURL(d.pdf);});
+      }
+      if(d.key_text.trim()) { await api('key',{key_text:d.key_text}); body.key_text=d.key_text; }
+      if((body.pdf_base64 || body.key_text) && !confirm('PDF yoki kalit almashtirilsinmi? Ishlangan testning eski versiyasi saqlanadi.')) return;
+      const r=await api('tests/' + t.id, { ...body, is_active: !!d.active }, 'PATCH');
+      if(r.version_created) { modal.close(); toast('Yangi test versiyasi yaratildi. Eski natijalar saqlandi.'); return navigate('tests'); }
     } else {
       const count = await verify();
       if (d.pdf.size > 15 * 1024 * 1024) throw Error('Fayl 15 MB dan katta.');
