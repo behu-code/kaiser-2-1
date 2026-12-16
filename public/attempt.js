@@ -188,12 +188,12 @@ function buildAnswerSheet(x) {
   const box = $('answerRows');
   box.replaceChildren();
   let last = '';
-  for (const { n, kind, parts } of x.questions) {
+  for (const { n, kind, parts, letters } of x.questions) {
     if (kind !== last) {
       last = kind;
       const h = document.createElement('div');
       h.className = 'answer-section';
-      h.textContent = { single: 'Bitta javob', multi: 'Bir nechta javob', written: 'Yozma javob' }[kind];
+      h.textContent = { single: 'Bitta javob', multi: 'Bir nechta javob', matching:'Moslashtirish (A–F)', written: 'Yozma javob' }[kind];
       box.appendChild(h);
     }
     const row = document.createElement('div');
@@ -220,7 +220,7 @@ function buildAnswerSheet(x) {
           b.classList.toggle('selected', selected);
           b.setAttribute('aria-pressed', selected);
         });
-      for (const letter of 'ABCD') {
+      for (const letter of (letters||'ABCD')) {
         const b = document.createElement('button');
         b.textContent = letter;
         b.setAttribute('aria-label', n + '-savol ' + letter);

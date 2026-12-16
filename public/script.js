@@ -448,7 +448,7 @@ async function renderShop() {
 }
 function kaiserScore(correct,total) {
   const table=[0,12.4,18.1,22.3,25.6,28.3,30.6,32.6,34.3,35.8,37.2,38.9,40.5,42,43.5,44.9,46.3,47.7,49.1,50.4,51.7,53,54.3,55.6,56.9,58.1,59.3,60.5,61.6,62.55,63.42,64.2,64.97,65.21,66.1,67,67.9,68.85,69.9,70.85,71.9,73,74.2,75.5,76.9,78.4,80,81.8,83.7,85.8,88.1,90.6,93.3,96.4,99,100];
-  const x=total>0?Math.max(0,Math.min(55,55*correct/total)):0;
+  const x=total>0?Math.max(0,Math.min(55,total===45?(correct<=39?correct:39+(correct-39)*16/6):55*correct/total)):0;
   const a=Math.floor(x),b=Math.ceil(x);
   const score=Number((table[a]+(table[b]-table[a])*(x-a)).toFixed(2));
   const percent=score>=65?100:score>=46?70+(score-46)*30/19:score*70/46;

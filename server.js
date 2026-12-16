@@ -334,7 +334,7 @@ app.post('/api/tests/:id/start', requireUser, async (req, res) => {
     const {
       rows: [t],
     } = await client.query(
-      `SELECT id,coin_price,duration_seconds,answer_key,pdf_data IS NOT NULL AS has_pdf
+      `SELECT id,title,coin_price,duration_seconds,answer_key,pdf_data IS NOT NULL AS has_pdf
      FROM tests WHERE id=$1 AND is_active AND answer_key <> '{}'::jsonb FOR SHARE`,
       [id],
     );
@@ -382,7 +382,7 @@ app.post('/api/tests/:id/start', requireUser, async (req, res) => {
       remaining_ms: Math.max(0, a.started_at.getTime() + t.duration_seconds * 1000 - clock.now.getTime()),
       answers: a.answers || {},
       version: a.draft_version,
-      questions: questions(t.answer_key),
+      questions: questions(t.answer_key,t.title),
       has_pdf: t.has_pdf,
     });
   } catch (e) {

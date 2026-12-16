@@ -15,7 +15,7 @@ export function parseKey(text) {
       key[from] = val.split('|').map((x) => x.trim());
     } else {
       const letters = val.replace(/[\s,;]+/g, '').toUpperCase();
-      if (!/^[A-D]+$/.test(letters)) return {};
+      if (!/^[A-F]+$/.test(letters) || (from < 33 && /[EF]/.test(letters))) return {};
       if (from === to) {
         if (key[from]) return {};
         key[from] = [...letters].sort().join('');
@@ -46,19 +46,21 @@ export function validKey(key) {
             v.length <= 2 &&
             v.every((x) => typeof x === 'string' && x.trim() && x.length <= 128)
           : typeof v === 'string' &&
-            /^[A-D]+$/.test(v) &&
+            /^[A-F]+$/.test(v) &&
             new Set(v).size === v.length &&
-            (n >= 33 || v.length === 1)),
+            (n >= 33 || (/^[A-D]$/.test(v)))),
     )
   );
 }
 
 // Only question metadata is returned before submission.
-export function questions(key) {
+export function questions(key,title='') {
+  const matching=/^MS ORIGINAL TEST-/i.test(title);
   return Object.entries(key).map(([n, v]) => ({
     n: Number(n),
-    kind: Array.isArray(v) ? 'written' : n >= 33 ? 'multi' : 'single',
+    kind: Array.isArray(v) ? 'written' : n >= 33 ? (matching?'matching':'multi') : 'single',
     parts: Array.isArray(v) ? v.length : 1,
+    letters: !Array.isArray(v)&&Number(n)>=33&&matching?'ABCDEF':'ABCD',
   }));
 }
 export function validAnswers(key, values) {
@@ -73,7 +75,7 @@ export function validAnswers(key, values) {
       );
     return (
       typeof v === 'string' &&
-      /^[A-D]{0,4}$/.test(v) &&
+      (Number(n)>=33?/^[A-F]{0,6}$/:/^[A-D]?$/).test(v) &&
       new Set(v).size === v.length &&
       (n >= 33 || v.length <= 1)
     );
@@ -88,17 +90,21 @@ const norm = (s) =>
     .replace(/√\s*(\d+(\.\d+)?)/g, 'sqrt($1)')
     .replace(/√/g, 'sqrt')
     .replace(/π/g, 'pi')
+    .replace(/[°◦]/g,'')
+    .replace(/∞/g,'infinity')
+    .replace(/arctg/g,'atan').replace(/\btg/g,'tan').replace(/ln(?=\s*\()/g,'log').replace(/ln\s*(\d+(?:\.\d+)?)/g,'log($1)')
+    .replace(/log2\(([^)]+)\)/g,'log($1,2)')
     .replace(/\s/g, '');
 function value(s) {
-  if (!/^[\d.e+*/^()pisqrt-]{1,256}$/.test(s)) return NaN;
+  if (!/^[\d.e+*/^(),a-z-]{1,256}$/.test(s)) return NaN;
   const expr = parse(s);
   expr.traverse((node) => {
     if (
       node.isConstantNode ||
       node.isParenthesisNode ||
-      (node.isSymbolNode && ['pi', 'e', 'sqrt'].includes(node.name)) ||
+      (node.isSymbolNode && ['pi', 'e', 'sqrt','log','tan','atan'].includes(node.name)) ||
       (node.isOperatorNode && ['+', '-', '*', '/', '^'].includes(node.op)) ||
-      (node.isFunctionNode && node.name === 'sqrt' && node.args.length === 1)
+      (node.isFunctionNode && (['sqrt','tan','atan'].includes(node.name)&&node.args.length===1 || node.name==='log'&&[1,2].includes(node.args.length)))
     )
       return;
     throw Error('Ifoda noto‘g‘ri');
@@ -108,6 +114,7 @@ function value(s) {
 }
 function same(a, b) {
   if (!norm(a)) return false;
+  if (String(b).includes(' yoki ')) return String(b).split(' yoki ').some(x=>same(a,x));
   if (norm(a) === norm(b)) return true;
   try {
     return Math.abs(value(norm(a)) - value(norm(b))) < 1e-6;
