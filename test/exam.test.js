@@ -59,6 +59,7 @@ test(
         BOT_TOKEN: botToken,
         BOT_USERNAME: '',
         BOT_POLLING: 'false',
+        BOT_WEBHOOK: 'false',
         ADMIN_ID: '100',
         SESSION_SECRET: secret,
         DATABASE_URL: db,

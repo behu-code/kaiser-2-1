@@ -107,7 +107,7 @@ async function showLogin(message = '') {
     .catch(() => ({}));
   if (!config.bot_username) {
     box.innerHTML =
-      '<p>Telegram bot username server sozlamalarida kiritilmagan. Hozircha botdagi Open tugmasidan kiring.</p>';
+      '<p>Telegram orqali kirish hozircha ishlamayapti. Birozdan keyin qayta urinib ko‘ring.</p>';
     return;
   }
   const script = document.createElement('script');

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { connectWebhook } from './telegram-webhook.js';
 import { parseKey, validKey, questions, validAnswers, grade } from './exam.js';
 import crypto from 'node:crypto';
 import express from 'express';
@@ -9,7 +10,7 @@ if (fs.existsSync('.env')) process.loadEnvFile('.env');
 const PORT = Number(process.env.PORT || 3000);
 const TOKEN = process.env.BOT_TOKEN || '';
 const ADMIN_ID = String(process.env.ADMIN_ID || '');
-const WEBAPP_URL = process.env.WEBAPP_URL || '';
+const WEBAPP_URL = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '';
 const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app_bot';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 if (SESSION_SECRET.length < 32 || /^(replace-with-|CHANGE_THIS)/i.test(SESSION_SECRET))
@@ -793,6 +794,9 @@ if (TOKEN) {
       { reply_markup: kb },
     );
   });
+  bot.command('id', async (ctx) => {
+    if (ctx.chat.type === 'private') await ctx.reply('Telegram ID: ' + ctx.from.id);
+  });
   bot.command('stats', async (ctx) => {
     if (!admin(ctx)) return;
     const r = await pool.query(
@@ -828,9 +832,18 @@ if (TOKEN) {
     await ctx.reply(`Javoblar kaliti saqlandi. Test #${pendingTestId} tayyor.`);
     pendingTestId = null;
   });
-  bot.catch((e) => console.error('Bot xatosi:', e));
-  if (process.env.BOT_POLLING !== 'false')
-    bot.start().catch((e) => console.error('Botni ishga tushirib bo‘lmadi:', e.message));
+  bot.catch(() => console.error('Bot xatosi.'));
+  if (process.env.BOT_WEBHOOK === 'true') {
+    try {
+      await connectWebhook({ app, bot, webUrl: WEBAPP_URL, username: BOT_USERNAME, sessionSecret: SESSION_SECRET });
+      console.log('Telegram webhook ulandi.');
+    } catch {
+      console.error('Telegram webhook ulanmadi. Bot tokeni, username, HTTPS va avvalgi webhookni tekshiring.');
+      process.exit(1);
+    }
+  } else if (process.env.BOT_POLLING !== 'false') {
+    bot.start().catch(() => console.error('Botni ishga tushirib bo‘lmadi.'));
+  }
 } else console.warn('BOT_TOKEN yo‘q: web server ishlaydi, Telegram bot o‘chiq.');
 
 app.listen(PORT, () => console.log(`KAISER 2.2: http://localhost:${PORT}`));

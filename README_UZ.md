@@ -80,3 +80,12 @@ npm test
 Haqiqiy botda Telegram orqali kirish, PDF yuklash va vaqt tugashini kichik guruh bilan tekshiring. Stars to‘lovlari odatda o‘chiq. Haqiqiy xaridlarni yoqishdan oldin alohida sinov botida to‘lov va qaytarish tartibini tekshiring.
 
 PDF.js va Manrope npm paketlaridan mahalliy server orqali beriladi. Telegram Mini App va brauzer login skriptlari Telegram serveridan yuklanadi.
+
+## Render orqali ulash
+
+`kaiser-2.2` tarmog‘idagi `render.yaml` veb-xizmat va yopiq PostgreSQL bazasi yaratadi. Render bepul bazasi 30 kun ishlaydi. Muhim ma’lumotlarni oldindan eksport qiling. Sessiya sirini Render yaratadi. Ilova `WEBAPP_URL` berilmasa, `RENDER_EXTERNAL_URL` manzilini ishlatadi.
+
+1. Veb-xizmatning Environment sahifasida `BOT_TOKEN` qiymatini BotFather’dan olingan token bilan to‘ldiring. Tokenni GitHub’ga yozmang. Saqlab, qayta ishga tushiring.
+2. `BOT_WEBHOOK=true` bo‘lsa, ilova bot nomini tekshiradi va Telegram xabarlarini HTTPS orqali qabul qiladi. Boshqa webhook topilsa uni almashtirmaydi. Xuddi shu tokenni boshqa bot jarayonida ishlatmang.
+3. @kaiserr_app_bot ga shaxsiy chatda `/start` yuboring. `/id` orqali raqamli ID ni olib, Render’da `ADMIN_ID` sifatida kiriting. Admin panel faqat shu Telegram hisobiga ochiladi.
+4. BotFather’da Menu Button uchun veb-xizmatning to‘liq HTTPS manzilini belgilang. Brauzerdan kirish uchun /setdomain orqali domenni ham bog‘lang.
