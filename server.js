@@ -241,10 +241,18 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-function coinsFor(percent) {
-  const base = Math.floor(Number(percent));
-  const bonus = percent >= 90 ? 20 : percent >= 75 ? 10 : percent >= 50 ? 5 : 0;
-  return Math.max(0, base + bonus);
+function kaiserScore(correct,total) {
+  const table=[0,12.4,18.1,22.3,25.6,28.3,30.6,32.6,34.3,35.8,37.2,38.9,40.5,42,43.5,44.9,46.3,47.7,49.1,50.4,51.7,53,54.3,55.6,56.9,58.1,59.3,60.5,61.6,62.55,63.42,64.2,64.97,65.21,66.1,67,67.9,68.85,69.9,70.85,71.9,73,74.2,75.5,76.9,78.4,80,81.8,83.7,85.8,88.1,90.6,93.3,96.4,99,100];
+  const x=total>0?Math.max(0,Math.min(55,total===45?(correct<=39?correct:39+(correct-39)*16/6):55*correct/total)):0;
+  const a=Math.floor(x),b=Math.ceil(x);
+  const score=Number((table[a]+(table[b]-table[a])*(x-a)).toFixed(2));
+  const percent=score>=65?100:score>=46?70+(score-46)*30/19:score*70/46;
+  const level=score>=70?'A+':score>=65?'A':score>=60?'B+':score>=55?'B':score>=50?'C+':score>=46?'C':'Sertifikat yo‘q';
+  return {score:score.toFixed(2),percent:percent.toFixed(2),level};
+}
+
+function coinsFor(correct,total) {
+  return ({C:2,'C+':4,B:6,'B+':8,A:10,'A+':12})[kaiserScore(correct,total).level] ?? 0;
 }
 
 const STAR_PACKAGES = [
@@ -496,7 +504,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     const answered = Object.values(req.body.answers)
       .flat()
       .some((x) => x.trim());
-    const earned = previous.rowCount || !answered ? 0 : Math.max(5, coinsFor(percent));
+    const earned = previous.rowCount || !answered ? 0 : coinsFor(result.score, result.total);
     await client.query(
       `UPDATE test_attempts SET status='completed',submitted_at=NOW(),elapsed_seconds=$1,score=$2,total=$3,percent=$4,coins_earned=$5,answers=$6::jsonb WHERE id=$7`,
       [elapsed, result.score, result.total, percent, earned, JSON.stringify(req.body.answers), attemptId],

@@ -468,7 +468,7 @@ function showResult(r) {
     `Sarflangan vaqt: ${fmtTime(r.elapsed_seconds)} · Global reyting: ${r.global_rank ? `#${r.global_rank}` : '—'} · Balans: ${r.coins_balance} coin`;
   if (!r.coins_earned)
     $('resultMeta').textContent +=
-      ' · Coin faqat testning birinchi yakunlangan, javobli urinishiga beriladi.';
+      ' · Coin faqat birinchi yakunlangan urinishda C yoki undan yuqori daraja uchun beriladi.';
   $('coinBalance').textContent = $('statCoins').textContent = r.coins_balance;
   currentUser.coins = r.coins_balance;
   const box = $('wrongAnswers');
