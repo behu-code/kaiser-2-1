@@ -23,6 +23,11 @@ export async function connectWebhook({ app, bot, webUrl, username, sessionSecret
   if (url.protocol !== 'https:') throw new Error('HTTPS required');
   await bot.init();
   if (bot.botInfo.username.toLowerCase() !== username.toLowerCase()) {
+    // Only an already public Telegram handle may appear in the private service logs.
+    const handle = bot.botInfo.username;
+    if (bot.botInfo.is_bot && /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(handle)) {
+      console.warn('Telegram getMe public bot: @' + handle);
+    }
     throw new Error('BOT_USERNAME does not match the token');
   }
   const old = await bot.api.getWebhookInfo();

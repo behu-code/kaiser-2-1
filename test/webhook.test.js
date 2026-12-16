@@ -31,7 +31,10 @@ test('Render webhook accepts signed updates and keeps unrelated webhooks intact'
     sessionSecret: randomBytes(32).toString('hex'),
   };
   await assert.rejects(connectWebhook(opts), /different webhook/);
+  const warn = t.mock.method(console, 'warn', () => {});
   await assert.rejects(connectWebhook({ ...opts, username: 'other_bot' }), /does not match/);
+  assert.deepEqual(warn.mock.calls.map(c => c.arguments), [['Telegram getMe public bot: @' + username]]);
+  warn.mock.restore();
   assert.equal(calls, 0);
   existing = '';
   await connectWebhook(opts);
