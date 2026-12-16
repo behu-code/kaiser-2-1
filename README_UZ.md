@@ -1,98 +1,82 @@
-# KAISER 2.0 — ishga tushirish qo‘llanmasi
+# KAISER 2.2 · Telegram Mini App
 
-Ushbu loyiha avvalgi KAISER test platformangiz asosida yangilangan. Node.js 20.6+ va PostgreSQL talab qilinadi. Siz yuborgan ZIP ichida eski `data.json` va PDF testlar bo‘lmagani sababli eski testlar avtomatik ko‘chmaydi; deploydan keyin PDF va javob kalitlarini admin bot orqali qayta yuklang.
+## 2.1 dan yangilash
 
-## Nimalar bor
+1. Amaldagi PostgreSQL bazasining zaxira nusxasini oling. Bot tokeni, sessiya siri va boshqa qiymatlar saqlangan muhit sozlamalarini saqlab qoling.
+2. Node.js 22 yoki yangiroq versiyani tanlang. Loyiha papkasida `npm ci` buyrug‘ini bajaring.
+3. Eski bot jarayonini to‘xtatib, yangi ilovani `npm start` bilan ishga tushiring. Bir token bilan faqat bitta bot yangilanishlarni qabul qilsin.
+4. Server ishga tushganida `test_attempts` jadvaliga `draft_version` ustunini qo‘shadi. Eski testlar, urinishlar va coinlar o‘sha bazada qoladi. Baza foydalanuvchisiga jadval yaratish va o‘zgartirish huquqi kerak.
+5. Botga `/start` yuboring, ilovani oching va sinov testini ishlang. Yangilashdan oldingi versiya serverga yubormagan javoblarni tiklab bo‘lmaydi.
 
-- Telegram Mini App autentifikatsiyasi (Telegram `initData` serverda tekshiriladi).
-- Oddiy brauzer uchun Telegram Login Widget (BotFather orqali domenni ulash kerak).
-- PostgreSQL: foydalanuvchi, test, urinish, vaqt, natija, coin va xarid-unlock yozuvlari.
-- Test boshlanish va tugash vaqti serverda qayd etiladi; natija serverda hisoblanadi.
-- Foydalanuvchi profili, testlar tarixi, reyting jadvali va KAISER Shop.
-- Coin mukofoti: foiz natijaga ko‘ra coin va bonus; coinlar tranzaksiya jurnalida qayd etiladi.
-- Telegram Stars xaridi uchun server tomonda invoice, pre-checkout tekshiruvi, to‘lov tasdig‘i va idempotent coin berish oqimi qo‘shilgan. Xususiyat standart holatda o‘chiq.
-- Admin panel: foydalanuvchilar, urinishlar, vaqtlar, natijalar va PDF + javob kaliti orqali test qo‘shish.
-- PDF fayllar PostgreSQL BYTEA ichida saqlanadi; hostingdagi vaqtinchalik diskka bog‘liq emas.
+## Birinchi marta o‘rnatish
 
-## 1. PostgreSQL yaratish
+Node.js 22+, PostgreSQL 14+ va Telegram boti kerak. Yangi bazada testlar bo‘lmaydi. Dastlab admin sifatida bitta test yarating.
 
-Neon (https://neon.com) yoki boshqa PostgreSQL provayderida database yarating. Connection string nusxasini oling. Server birinchi ishga tushganda jadvallarni o‘zi yaratadi.
+`.env.example` dan `.env` nusxasini oling. Hostingda qiymatlarni to‘g‘ridan to‘g‘ri muhit o‘zgaruvchilariga ham yozish mumkin.
 
-## 2. `.env` faylini yaratish
+| Sozlama | Qiymat |
+| --- | --- |
+| BOT_TOKEN | BotFather bergan token |
+| BOT_USERNAME | Bot nomi, @ belgisiz |
+| ADMIN_ID | Adminning Telegram raqamli ID si |
+| WEBAPP_URL | Ilovaning HTTPS manzili |
+| DATABASE_URL | PostgreSQL ulanish manzili |
+| DATABASE_SSL | Mahalliy SSL ishlatmaydigan bazada false, SSL kerak bo‘lsa true |
+| SESSION_SECRET | Har bir muhit uchun alohida, kamida 32 belgili tasodifiy qiymat |
+| PORT | Mahalliy standart port 3000 |
+| ENABLE_STARS_PAYMENTS | Odatiy qiymat false |
+| BOT_POLLING | Odatda true. Bot yangilanishlarini qabul qilmaydigan sinov nusxasida false |
 
-`.env.example` faylidan nusxa olib `.env` deb nomlang va qiymatlarni to‘ldiring:
-
-- `BOT_TOKEN`: BotFather bergan token.
-- `ADMIN_ID`: admin Telegram raqamli ID.
-- `BOT_USERNAME`: bot username, @ belgisiz.
-- `WEBAPP_URL`: keyin deploy qilingandan keyin beriladigan HTTPS URL.
-- `DATABASE_URL`: PostgreSQL connection string.
-- `SESSION_SECRET`: uzun tasodifiy maxfiy satr (kamida 32 belgi).
-- `DATABASE_SSL=true`: Neon uchun odatda true.
-
-`.env` faylini GitHub'ga yuklamang. Token, database paroli va session secretni hech kimga yubormang.
-
-## 3. Kompyuterda ishga tushirish
-
-Terminal / PowerShell'da loyiha papkasiga kiring:
+Sessiya siri uchun terminalda quyidagi buyruqdan foydalanish mumkin.
 
 ```bash
-npm install
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
+
+Token, baza paroli, sessiya siri va `.env` faylini boshqalarga yubormang. Ularni Git omboriga qo‘shmang.
+
+```bash
+npm ci
 npm start
 ```
 
-Brauzerda `http://localhost:3000` ni oching. Telegram Login Widget lokal `localhost` domenida ishlashi uchun BotFather'da domen sozlash shartlari bajarilgan bo‘lishi kerak. Eng sodda sinov: botga `/start` yuborib, HTTPS deploy qilingandan keyin Open tugmasidan kirish.
+`http://localhost:3000/api/health` orqali bazaga ulanishni tekshiring. Mini App uchun serverni HTTPS orqali ishga tushiring. Brauzerdan Telegram orqali kirish uchun BotFather’da `/setdomain` orqali domenni ulang. Hostingda build buyrug‘i `npm ci`, start buyrug‘i `npm start`. Server HTTPS manzilini WEBAPP_URL ga kiriting. Botga `/start` yozib, ochish tugmasini bosing.
 
-## 4. BotFather va brauzer login
+## Test yaratish
 
-- BotFather'da `/setdomain` buyrug‘i bilan deploy qilingan domenni (https:// siz) botga bog‘lang.
-- `BOT_USERNAME` ni bot username bilan to‘ldiring.
-- Mini App uchun `WEBAPP_URL` ga deploy qilingan HTTPS manzilni yozing.
-- Botga `/start` yuboring. Web App tugmasi URL to‘g‘ri bo‘lsa ko‘rinadi.
+Profil → Admin panel → Yangi test qo‘shish bo‘limida test nomi, fan, daqiqa, coin narxi, kalit va PDF kiriting. PDF hajmi 15 MB gacha. Savollar boshqa manbadan berilsa PDF maydonini bo‘sh qoldirish mumkin.
 
-## 5. Admin test qo‘shish
-
-Admin akkauntidan botga PDF yuboring. Caption misol:
-
-`Algebra mock 01 | Matematika`
-
-Keyin javoblar kalitini yuboring:
+Bot orqali yuklash uchun admin PDF yuboradi. Fayl izohiga `Algebra 01 | Matematika` yozing. Bot so‘raganida quyidagi kabi kalitni bitta matnli xabarda yuboring. Kalitni yubormaguncha boshqa PDF yuklamang yoki serverni qayta ishga tushirmang.
 
 ```text
-1. A
-2. C
-3. B
-...
+1-3. ABC
+4. D
+33. AC
 36. 2√3 | -π/12
+37. 1/2
 ```
 
-Yoki saytda Profil → Admin panel → Yangi test qo‘shish qismidan PDF va javoblar kalitini yuklang. Javoblar kaliti testning to‘g‘ri savol raqamlarini qamrashi kerak.
+- 1–32 oralig‘ida bitta A–D javobini kiriting. Oraliq yozuvida har bir savolga bittadan harf mos keladi.
+- 33–35 oralig‘ida bir yoki bir nechta harf kiritiladi.
+- 36–999 oralig‘ida bitta yoki ikkita yozma javob kiritiladi. Ikki qismni `|` bilan ajrating. Har bir qism 128 belgigacha bo‘lishi mumkin.
+- Varaqada faqat kalitdagi raqamlar chiqadi. Ikki qismli yozma savol uchun ikkala javob ham to‘g‘ri bo‘lsa bir ball beriladi. Oddiy arifmetika, daraja, ildiz va π bilan berilgan sonlar taqqoslanadi.
+- Saqlashdan oldin PDF raqamlari va kalitni solishtiring. Noto‘g‘ri format yoki takrorlangan raqam bo‘lsa, butun kalit rad etiladi.
 
-## 6. Telegram Stars sozlamasi
+## Davom ettirish
 
-Stars xaridi kodda tayyor, ammo xavfsizlik uchun standart holatda o‘chiq. `ENABLE_STARS_PAYMENTS=false` holatini saqlang. Siz voyaga yetmagan bo‘lganingiz sababli pullik xarid funksiyasini faqat ota-ona/vasiy bilan kelishib, ularning roziligi va nazorati ostida yoqing. Stars paketlari `server.js` ichida qat'iy belgilangan; brauzer narx yoki coin miqdorini o‘zgartira olmaydi. Bot to‘lovni Telegram serveridan kelgan `successful_payment` xabari bilan tasdiqlamaguncha coin bermaydi.
+Javob o‘zgargach, u avval qurilma xotirasiga, keyin serverga saqlanadi. “✓ Saqlandi” yozuvi server tasdig‘ini bildiradi. Internet uzilsa, oxirgi o‘zgarishlar boshqa qurilmada darhol ko‘rinmasligi mumkin. Ilovani yopishdan oldin saqlanganini tekshiring.
 
-Sinov uchun productiondan alohida bot va alohida test bazasidan foydalaning. To‘lovlar yoqilganda:
-- `ENABLE_STARS_PAYMENTS=true` ni server environment'ida belgilang.
-- Botning `/start` Mini App tugmasi orqali ochilgan ilovada Shop sahifasini tekshiring.
-- Telegram Stars to‘lov oqimini faqat ruxsatli, nazoratli sinov bilan tekshiring.
-- Productionga chiqishdan oldin PostgreSQL backup va to‘lovlar bo‘yicha support jarayonini sozlang.
+Vaqt serverda birinchi boshlashdan hisoblanadi va chiqishda to‘xtamaydi. Testni qayta ochish uchun bosh sahifada “Davom ettirish” tugmasini bosing. Ilova ochiq va tarmoq ishlayotgan bo‘lsa, vaqt tugaganda javoblar avtomatik yuboriladi. Ilova yopiq qolib vaqt tugasa, eski urinish tarixda “Vaqt tugagan” deb ko‘rinadi va yangi urinishni boshlash mumkin. Bir vaqtda ikki qurilmada bir urinishni tahrirlamang. Versiyalar farq qilsa testni qayta oching.
 
-## 7. Deploy (Render misoli)
+## Sinovlar
 
-- GitHub'ga loyiha fayllarini yuklang (`.env` ni yuklamang).
-- Render → New → Web Service → GitHub repository.
-- Build command: `npm install`
-- Start command: `npm start`
-- Environment Variables bo‘limida `.env` dagi qiymatlarni kiriting.
-- `WEBAPP_URL` ga Render HTTPS URL'ni yozing.
-- `BOT_USERNAME` va BotFather `/setdomain` sozlamasini tekshiring.
+`npm test` kalit formati va baholashni tekshiradi. PostgreSQL bilan sinovlar uchun faqat alohida mahalliy sinov bazasini tanlang. Buyruq vaqtinchalik sxema yaratadi, tekshiruvlardan so‘ng o‘sha sxemani o‘chiradi. Sinov botga ulanmaydi. PowerShell uchun misol quyida berilgan.
 
-Muhim: Render'da bitta bot token bilan ikki nusxa (local va production) botni bir vaqtda ishlatmang. Telegram polling konflikti chiqishi mumkin. Production deploydan oldin lokal serverdagi botni to‘xtating.
+```powershell
+$env:TEST_DATABASE_URL = 'postgresql://user:password@localhost:5432/kaiser_test'
+npm test
+```
 
-## Muhim eslatmalar
+Haqiqiy botda Telegram orqali kirish, PDF yuklash va vaqt tugashini kichik guruh bilan tekshiring. Stars to‘lovlari odatda o‘chiq. Haqiqiy xaridlarni yoqishdan oldin alohida sinov botida to‘lov va qaytarish tartibini tekshiring.
 
-- Telegram Stars integratsiyasi kodda mavjud, lekin `ENABLE_STARS_PAYMENTS=false` bo‘lsa UI xaridni ko‘rsatmaydi va server invoice yaratmaydi. Haqiqiy to‘lovni yoqishdan oldin ota-ona/vasiy roziligi, amaldagi Telegram qoidalari va production sinovlari shart.
-- “O‘zgartirib bo‘lmaydigan” tarix uchun oddiy foydalanuvchi API'sida tahrirlash/o‘chirish yo‘q. Biroq server/database egasi texnik jihatdan bazani o‘zgartira oladi; muhim production tizimda backup va audit siyosati ham sozlanishi kerak.
-- Hozirgi PDF answer key parser avvalgi formatni saqlaydi: 1–32 bitta javob, 33–35 ko‘p variant, 36+ yozma javoblar. Admin paneldagi kalitni shu formatda kiriting.
-- Bu boshlang‘ich ishlab chiqilgan versiya. Ommaga ochishdan oldin haqiqiy PostgreSQL, Telegram bot, domen va bir nechta sinov akkauntida tekshiring.
+PDF.js va Manrope npm paketlaridan mahalliy server orqali beriladi. Telegram Mini App va brauzer login skriptlari Telegram serveridan yuklanadi.
