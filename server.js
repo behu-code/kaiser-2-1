@@ -10,7 +10,7 @@ const PORT = Number(process.env.PORT || 3000);
 const TOKEN = process.env.BOT_TOKEN || '';
 const ADMIN_ID = String(process.env.ADMIN_ID || '');
 const WEBAPP_URL = process.env.WEBAPP_URL || '';
-const BOT_USERNAME = (process.env.BOT_USERNAME || '').replace(/^@/, '');
+const BOT_USERNAME = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '') || 'kaiserr_app_bot';
 const SESSION_SECRET = process.env.SESSION_SECRET || '';
 if (SESSION_SECRET.length < 32 || /^(replace-with-|CHANGE_THIS)/i.test(SESSION_SECRET))
   throw Error('SESSION_SECRET uchun kamida 32 belgili maxfiy qiymat kiriting.');
@@ -242,7 +242,7 @@ const STAR_PACKAGES = [
 ];
 app.get('/api/config', (_req, res) =>
   res.json({
-    bot_username: BOT_USERNAME,
+    bot_username: TOKEN ? BOT_USERNAME : '',
     stars_enabled: ENABLE_STARS_PAYMENTS && Boolean(TOKEN),
     star_packages: STAR_PACKAGES.map(({ id, title, coins, stars }) => ({ id, title, coins, stars })),
   }),

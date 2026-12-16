@@ -57,6 +57,7 @@ test(
       env: {
         ...process.env,
         BOT_TOKEN: botToken,
+        BOT_USERNAME: '',
         BOT_POLLING: 'false',
         ADMIN_ID: '100',
         SESSION_SECRET: secret,
@@ -85,6 +86,9 @@ test(
       await delay(100);
     }
     assert.ok(ready);
+    const config = await (await fetch(base + '/config')).json();
+    assert.equal(config.bot_username, 'kaiserr_app_bot');
+    assert.ok(!JSON.stringify(config).includes(botToken));
     const request = async (path, body, code = 200, id = 100, method = body ? 'POST' : 'GET') => {
       const payload = Buffer.from(
         JSON.stringify({ user: { id, first_name: 'Ali' }, exp: Date.now() / 1000 + 600 }),

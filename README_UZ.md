@@ -17,7 +17,7 @@ Node.js 22+, PostgreSQL 14+ va Telegram boti kerak. Yangi bazada testlar bo‘lm
 | Sozlama | Qiymat |
 | --- | --- |
 | BOT_TOKEN | BotFather bergan token |
-| BOT_USERNAME | Bot nomi, @ belgisiz |
+| BOT_USERNAME | KAISER uchun `kaiserr_app_bot` (@ belgisiz). Boshqa bot ishlatilsa, uning username qiymatini kiriting. |
 | ADMIN_ID | Adminning Telegram raqamli ID si |
 | WEBAPP_URL | Ilovaning HTTPS manzili |
 | DATABASE_URL | PostgreSQL ulanish manzili |
