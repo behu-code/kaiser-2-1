@@ -452,8 +452,8 @@ export function platform({
   app.post(['/api/admin/tests', '/api/admin/tests/from-key-text'], async (req, res) => {
     const body = req.body || {},
       values = metadata(body),
-      key = req.path.endsWith('from-key-text') ? parseKey(name(body.key_text, 100000)) : body.answer_key;
-    if (!validKey(key)) fail(400, 'Javob kaliti noto‘g‘ri.');
+      key = req.path.endsWith('from-key-text') ? parseKey(name(body.key_text, 100000),values[0]) : body.answer_key;
+    if (!validKey(key,values[0])) fail(400, 'Javob kaliti noto‘g‘ri.');
     const pdf =
       body.pdf_base64 && typeof body.pdf_base64 === 'string' ? Buffer.from(body.pdf_base64, 'base64') : null;
     if (pdf && pdf.length > 15 * 1024 * 1024) fail(413, 'PDF 15 MB dan oshmasligi kerak.');
@@ -489,14 +489,14 @@ export function platform({
       if (pdf.subarray(0, 5).toString() !== '%PDF-') fail(400, 'PDF faylni tekshiring.');
     }
     if (replaceKey) {
-      key = parseKey(name(body.key_text, 100000));
-      if (!validKey(key)) fail(400, 'Javob kaliti noto‘g‘ri.');
+      key = parseKey(name(body.key_text, 100000),values[0]);
+      if (!validKey(key,values[0])) fail(400, 'Javob kaliti noto‘g‘ri.');
     }
     res.json(await transaction(pool, async (c) => {
       const t = await one(c, 'SELECT id,title,duration_seconds,coin_price,is_active,deleted_at,answer_key,ielts_section,ielts_key FROM tests WHERE id=$1 FOR UPDATE', [id]);
       if (!t) fail(404, 'Test topilmadi.');
       if(t.ielts_section && (replacePdf||replaceKey||values[1]!=='IELTS'))fail(400,'IELTS HTML mazmunini almashtirish uchun yangi IELTS test yuklang.');
-      if (active && !t.ielts_section && !validKey(key || t.answer_key)) fail(409, 'Avval javob kalitini kiriting.');
+      if (active && !t.ielts_section && !validKey(key || t.answer_key,values[0])) fail(409, 'Avval javob kalitini kiriting.');
       if (!active || replacePdf || replaceKey || values[2] !== t.duration_seconds || values[3] !== t.coin_price)
         await ensureNoLiveAttempts(c, id, t.duration_seconds);
       if (replacePdf || replaceKey) {

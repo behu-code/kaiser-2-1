@@ -1,6 +1,10 @@
 import { parse } from 'mathjs';
 
-export function parseKey(text) {
+const isHistory = title => /^TARIX MS-/i.test(title || '');
+export function parseKey(text, title='') {
+  if (isHistory(title)) {
+    const key={}; for(const line of String(text).split('\n')) { if(!line.trim())continue; const m=line.match(/^\s*([1-9]\d{0,2})\s*[:.)]\s*([A-D])\s*$/i); if(!m||key[m[1]]) return {}; key[m[1]]=m[2].toUpperCase(); } return validKey(key,title)?key:{};
+  }
   const key = {};
   for (const line of String(text).split('\n')) {
     if (!line.trim()) continue;
@@ -31,7 +35,8 @@ export function parseKey(text) {
   return validKey(key) ? key : {};
 }
 
-export function validKey(key) {
+export function validKey(key,title='') {
+  if(isHistory(title)) return !!key && typeof key==='object' && !Array.isArray(key) && Object.keys(key).length>0 && Object.entries(key).every(([n,v])=>/^[1-9]\d{0,2}$/.test(n)&&typeof v==='string'&&/^[A-D]$/.test(v));
   return (
     key &&
     typeof key === 'object' &&
@@ -55,6 +60,7 @@ export function validKey(key) {
 
 // Only question metadata is returned before submission.
 export function questions(key,title='') {
+  if(isHistory(title)) return Object.keys(key).map(n=>({n:Number(n),kind:'single',parts:1,letters:'ABCD'}));
   const matching=/^MS ORIGINAL TEST-/i.test(title);
   return Object.entries(key).map(([n, v]) => ({
     n: Number(n),
@@ -63,7 +69,8 @@ export function questions(key,title='') {
     letters: !Array.isArray(v)&&Number(n)>=33&&matching?'ABCDEF':'ABCD',
   }));
 }
-export function validAnswers(key, values) {
+export function validAnswers(key, values, title='') {
+  if(isHistory(title))return !!values && typeof values==='object' && !Array.isArray(values) && Object.entries(values).every(([n,v])=>Object.hasOwn(key,n)&&typeof v==='string'&&/^[A-D]?$/.test(v));
   if (!values || typeof values !== 'object' || Array.isArray(values)) return false;
   return Object.entries(values).every(([n, v]) => {
     if (!Object.hasOwn(key, n)) return false;

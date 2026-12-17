@@ -414,12 +414,12 @@ app.put('/api/tests/:id/draft', requireUser, async (req, res) => {
   const {
     rows: [a],
   } = await pool.query(
-    `SELECT t.answer_key FROM test_attempts a JOIN tests t ON t.id=a.test_id
+    `SELECT t.answer_key,t.title FROM test_attempts a JOIN tests t ON t.id=a.test_id
  WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3`,
     args,
   );
   if (!a) return res.sendStatus(404);
-  if (!validAnswers(a.answer_key, answers))
+  if (!validAnswers(a.answer_key, answers,a.title))
     return res.status(400).json({ error: 'Javoblar formati noto‘g‘ri.' });
   const {
     rows: [saved],
@@ -453,7 +453,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     await client.query('BEGIN');
     await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE', [uid]);
     const q = await client.query(
-      `SELECT a.*,t.answer_key,t.duration_seconds,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
+      `SELECT a.*,t.answer_key,t.title,t.duration_seconds,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
       WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3 FOR UPDATE OF a`,
       [attemptId, id, uid],
     );
@@ -485,7 +485,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'Javoblar yangilangan. Testni qayta oching.' });
     }
-    if (!validAnswers(a.answer_key, req.body.answers)) {
+    if (!validAnswers(a.answer_key, req.body.answers,a.title)) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Javoblar formati noto‘g‘ri.' });
     }
