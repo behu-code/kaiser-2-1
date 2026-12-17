@@ -24,7 +24,7 @@ async function start(m){
  if(!m.resume&&!confirm('Rasmiy PDF alohida ochiladi. Javoblaringizni PDF yoki qog‘ozda belgilang. Taymerni boshlaysizmi?'))return;
  busy=true;try{state=m.resume?await api('/api/sat/official/'+m.resume):await api('/api/sat/official/start',{method:'POST',body:JSON.stringify({resourceId:m.id})});open(state)}catch(e){toast(e.message)}finally{busy=false}
 }
-function leave(){clearInterval(timer);timer=null}
+function leave(){window.KaiserSatTools?.close();clearInterval(timer);timer=null}
 function exit(){if(state&&!state.completed&&state.stage&&!confirm('Mashqdan chiqasizmi? Taymer davom etadi.'))return;leave();showView('dashboard');renderTests()}
 function open(next){state=next;showView('satOfficial');render()}
 function tick(){
@@ -43,7 +43,7 @@ function scoreField(label){
 }
 function render(){
  leave();let box=root();box.replaceChildren();
- let head=el('header','sat-head');head.append(btn('← Chiqish',exit),el('strong','',state.resource.title));box.append(head);
+ let head=el('header','sat-head');head.append(btn('← Chiqish',exit),el('strong','',state.resource.title));box.append(head);if(!state.completed&&state.stage&&Number(state.step)>=3)window.KaiserSatTools.add(head);
  let note=el('div','official-hero');note.append(el('span','official-source','RASMIY QOG‘OZ MASHQI'),el('p','','Savollarni manba PDF da o‘qing. Ballni rasmiy hisoblash qo‘llanmasi orqali aniqlaysiz.'));box.append(note);
  if(state.completed){
   let result=el('div','sat-result');result.append(el('span','sat-tag','FOYDALANUVCHI KIRITGAN MASHQ BALLI'),el('div','sat-score',state.score+' / 1600'),el('p','','Reading & Writing: '+state.rw+' · Math: '+state.math),el('small','','Bu KAISER tomonidan avtomatik hisoblangan yoki College Board tomonidan tasdiqlangan natija emas.'));box.append(result,links(state.resource),btn('Bosh sahifa',exit,'primary-btn full'));return
