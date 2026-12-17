@@ -226,12 +226,32 @@ async function saveUser(tgUser) {
   );
   return !rows[0].is_blocked || String(tgUser.id) === ADMIN_ID;
 }
+const REQUIRED_CHANNELS = ['@xasanov_team', '@musurmonov_b'];
+const SUBSCRIPTION_ERROR = 'Davom etish uchun @xasanov_team va @musurmonov_b kanallariga obuna bo‘ling. Botda /start yuboring va obunani tekshiring.';
+async function hasRequiredSubscription(id) {
+  if (ADMIN_ID && String(id) === ADMIN_ID) return true;
+  if (!bot) return false;
+  try {
+    const members = await Promise.all(REQUIRED_CHANNELS.map(c => bot.api.getChatMember(c, Number(id))));
+    return members.every(m => ['creator','administrator','member'].includes(m.status) || (m.status === 'restricted' && m.is_member));
+  } catch (e) {
+    console.error('Subscription check failed:', e.error_code || e.name);
+    return false;
+  }
+}
+function subscriptionKeyboard() {
+  return new InlineKeyboard().url('➕ Xasanov Team','https://t.me/xasanov_team').row()
+    .url('➕ Musurmonov','https://t.me/musurmonov_b').row()
+    .text('✅ Obunani tekshirish','check_subscription');
+}
+
 async function requireUser(req, res, next) {
   const initUser = verifyTelegramInitData(req.get('x-telegram-init-data') || '');
   const sessionUser = verifySession((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
   const tgUser = initUser || sessionUser;
   if (!tgUser?.id) return res.status(401).json({ error: 'Telegram orqali botning Open tugmasidan kiring.' });
   try {
+    if (!(await hasRequiredSubscription(tgUser.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'});
     if (!(await saveUser(tgUser)))
       return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     req.tgUser = tgUser;
@@ -275,6 +295,7 @@ app.post('/api/auth/widget', async (req, res) => {
   const user = verifyWidgetLogin(req.body || {});
   if (!user?.id) return res.status(401).json({ error: 'Telegram login tekshiruvdan o‘tmadi.' });
   try {
+    if (!(await hasRequiredSubscription(user.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'});
     if (!(await saveUser(user)))
       return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     res.json({ token: makeSession(user), user, admin: String(user.id) === ADMIN_ID });
@@ -756,7 +777,14 @@ if (TOKEN) {
     );
     return ctx.reply('Murojaatingiz adminga yuborildi.');
   });
+  bot.callbackQuery('check_subscription', async ctx => {
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. Ikkala kanalga obuna bo‘ling.',show_alert:true});
+    await ctx.answerCallbackQuery({text:'Obuna tasdiqlandi!'});
+    const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL) : undefined;
+    await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
+  });
   bot.command('start', async (ctx) => {
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard()});
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL)
       : undefined;
