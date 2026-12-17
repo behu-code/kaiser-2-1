@@ -1,6 +1,7 @@
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
 import fs from 'node:fs';
 import { upgradeGames, gamesRoutes } from './games.js';
+import { upgradeSat, satRoutes } from './sat.js';
 import { connectWebhook, webhookFailure } from './telegram-webhook.js';
 import { parseKey, questions, validAnswers, grade } from './exam.js';
 import crypto from 'node:crypto';
@@ -683,6 +684,7 @@ platform({
   packages: STAR_PACKAGES,
 });
 gamesRoutes({app,pool,requireUser});
+satRoutes({app,pool,requireUser});
 app.use((err, _req, res, _next) => {
   if (err.httpCode) return res.status(err.httpCode).json({ error: err.message });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Fayl juda katta.' });
@@ -694,6 +696,7 @@ app.use((err, _req, res, _next) => {
 await migrate();
 await upgrade(pool);
 await upgradeGames(pool);
+await upgradeSat(pool);
 
 let bot;
 if (TOKEN) {
@@ -818,4 +821,5 @@ if (TOKEN) {
 } else console.warn('BOT_TOKEN yo‘q: web server ishlaydi, Telegram bot o‘chiq.');
 
 app.listen(PORT, () => console.log(`KAISER 2.2: http://localhost:${PORT}`));
+
 

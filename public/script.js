@@ -12,10 +12,11 @@ let ieltsSection = 'p1';
 let ieltsOpen = null;
 const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['mock','Mock · Reading / Listening']];
 const subjects = window.KaiserSubjects;
-const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay'];
+const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay', 'satExam'];
 function showView(id) {
+  if (id !== 'satExam' && !$('satExam').hidden) window.KaiserSat?.leave();
   if (id !== 'gameplay' && !$('gameplay').hidden) window.KaiserArcade?.leave();
-  $('profileBtn').disabled = ['exam','ieltsPractice','gameplay'].includes(id);
+  $('profileBtn').disabled = ['exam','ieltsPractice','gameplay','satExam'].includes(id);
   if (tg?.BackButton && tg.isVersionAtLeast?.('6.1')) {
     if (id === 'dashboard') tg.BackButton.hide();
     else tg.BackButton.show();
@@ -24,7 +25,7 @@ function showView(id) {
     const el = $(v);
     if (el) el.hidden = v !== id;
   });
-  $('bottomNav').hidden = ['exam', 'ieltsPractice', 'result', 'gameplay'].includes(id);
+  $('bottomNav').hidden = ['exam', 'ieltsPractice', 'result', 'gameplay', 'satExam'].includes(id);
   document
     .querySelectorAll('.bottom-nav button')
     .forEach((b) => b.classList.toggle('active', b.dataset.view === id));
@@ -183,7 +184,7 @@ function renderSubjects() {
   const catalog = subjects.list(testsCache);
   const grid = $('subjectGrid');
   if (selectedSubject && !catalog.some(item => item.key === selectedSubject)) selectedSubject = null;
-  $('subjectTotal').textContent = testsCache.length + ' ta test';
+  $('subjectTotal').textContent = (testsCache.length+3) + ' ta test';
   grid.replaceChildren();
   for (const item of catalog) {
     const b = document.createElement('button');
@@ -200,7 +201,7 @@ function renderSubjects() {
     const name = document.createElement('strong');
     name.textContent = item.name;
     const count = document.createElement('small');
-    count.textContent = item.count + ' ta test';
+    count.textContent = (item.count + (item.key===subjects.key('SAT')?3:0)) + ' ta test';
     copy.append(name,count);
     const arrow = document.createElement('span');
     arrow.className = 'subject-arrow';
@@ -238,6 +239,8 @@ function renderTests() {
   const catalog = subjects.list(testsCache);
   const selected = catalog.find(item => item.key === selectedSubject);
   $('subjectTests').hidden = !selected;
+  $('satCatalog').hidden = selectedSubject!==subjects.key('SAT');
+  if (!$('satCatalog').hidden) window.KaiserSat?.catalog(query,filter);
   if (!selected) { $('totalTests').textContent = ''; $('ieltsSections').hidden=true; $('ieltsHistory').hidden=true; return; }
   $('selectedSubjectTitle').textContent = selected.name + ' testlari';
   const isIelts=selectedSubject===subjects.key('IELTS');
@@ -262,8 +265,9 @@ function renderTests() {
           (filter === 'resumable' ? t.resumable : filter === 'free' ? t.coin_price === 0 : t.coin_price > 0)),
     )
     .sort((a, b) => Number(b.resumable) - Number(a.resumable));
-  $('totalTests').textContent = tests.length + ' / ' + subjectTests.length + ' ta test';
+  $('totalTests').textContent = (selectedSubject===subjects.key('SAT')?3+' ta adaptiv mock'+(subjectTests.length?' · '+subjectTests.length+' ta PDF':''):tests.length + ' / ' + subjectTests.length + ' ta test');
   if (!tests.length) {
+    if(selectedSubject===subjects.key('SAT'))return;
     box.innerHTML =
       '<div class="empty">' +
       (subjectTests.length
@@ -506,10 +510,11 @@ async function loadHistory() {
   const box = $('historyList');
   box.textContent = 'Yuklanmoqda...';
   try {
-    const [ms,ielts]=await Promise.all([api('/api/history'),api('/api/ielts/history')]);
-    const rows=[...ms.map(x=>({...x,entryType:'ms',date:x.submitted_at||x.started_at})),...ielts.map(x=>({...x,entryType:'ielts',date:x.created_at}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const [ms,ielts,sat]=await Promise.all([api('/api/history'),api('/api/ielts/history'),api('/api/sat/history').catch(()=>[])]);
+    const rows=[...ms.map(x=>({...x,entryType:'ms',date:x.submitted_at||x.started_at})),...ielts.map(x=>({...x,entryType:'ielts',date:x.created_at})),...sat.map(x=>({...x,entryType:'sat',date:x.created_at}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
     box.replaceChildren();
     for(const x of rows){
+      if(x.entryType==='sat'){box.append(window.KaiserSat.historyRow(x));continue;}
       if(x.entryType==='ielts'){box.append(ieltsHistoryRow(x));continue;}
       const row=document.createElement('div');row.className='list-row';
       row.innerHTML=`<div style="flex:1"><b>${escapeHtml(x.title)}</b><small>${fmtDate(x.started_at)} · ${x.status==='completed'?`${x.score}/${x.total} · ${kaiserLabel(x.score,x.total)}`:x.status==='expired'?'Vaqt tugagan':'Davom etmoqda'}</small></div><span class="pill">${x.elapsed_seconds===null?'—':fmtTime(x.elapsed_seconds)}</span><span class="price-tag">+${x.coins_earned} ◈</span>`;
@@ -639,4 +644,5 @@ async function loadRewards() {
   }
 }
 $('bonus').onclick = $('resultRewards').onclick = loadRewards;
+
 
