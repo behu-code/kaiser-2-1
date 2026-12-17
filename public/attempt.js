@@ -19,6 +19,8 @@ function closeExam() {
   clearTimeout(x.delay);
   clearInterval(x.clock);
   exam = null;
+  if(formulaDialog.open)formulaDialog.close();
+  formulaBtn.hidden=true;
   x.pdf?.destroy();
   x.controller.abort();
   $('pdfPages').replaceChildren();
@@ -45,6 +47,7 @@ async function startTest(t) {
       } else forget(x);
     } catch {}
     $('examTitle').textContent = t.title;
+    formulaBtn.hidden=subjects.key(t.subject)!==subjects.key('Matematika');
     $('answerSheet').hidden = true;
     $('answerSheet').inert = false;
     $('finishExam').disabled = false;
@@ -290,6 +293,7 @@ async function submitExam(auto = false) {
   )
     return;
   x.busy = true;
+  if(formulaDialog.open)formulaDialog.close();
   clearTimeout(x.delay);
   $('answerSheet').hidden = true;
   $('answerSheetOpen').disabled = true;
@@ -329,6 +333,7 @@ $('sheetClose').onclick = () => {
   $('answerSheet').hidden = true;
 };
 function back() {
+  if(formulaDialog.open){formulaDialog.close();return;}
   if (!$('satOfficial').hidden) { window.KaiserSatOfficial.exit(); return; }
   if (!$('satExam').hidden) { window.KaiserSat.exit(); return; }
   if (!$('gameplay').hidden) { window.KaiserArcade.openHub(); return; }
@@ -340,7 +345,7 @@ function back() {
 }
 if (tg?.isVersionAtLeast?.('6.1')) tg.BackButton?.onClick(back);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') back();
+  if (e.key === 'Escape' && !formulaDialog.open) back();
 });
 window.addEventListener('online', () => {
   if (exam) saveDraft(exam);
@@ -352,6 +357,22 @@ document.addEventListener('visibilitychange', () => {
     else tick(exam);
   }
 });
+
+const formulaGroups=[["Tenglamalar","ax²+bx+c=0; x₁,₂=(−b±√(b²−4ac))/(2a)","x₁+x₂=−b/a; x₁x₂=c/a","|f|+|g|=|f+g| ⇔ fg≥0"],["Qisqa ko‘paytirish","a²−b²=(a−b)(a+b)","(a±b)²=a²±2ab+b²","(a±b)³=a³±3a²b+3ab²±b³","a³±b³=(a±b)(a²∓ab+b²)","aⁿ−bⁿ=(a−b)Σ aⁿ⁻¹⁻ᵏbᵏ (k=0…n−1)","(a+b)ⁿ=Σ C(n,k)aⁿ⁻ᵏbᵏ (k=0…n)"],["Progressiyalar","aₙ=a₁+(n−1)d","aₙ=(aₙ₋ₖ+aₙ₊ₖ)/2","Sₙ=n(a₁+aₙ)/2","bₙ=b₁qⁿ⁻¹; bₙ²=bₙ₋ₘbₙ₊ₘ","Sₙ=b₁(1−qⁿ)/(1−q), q≠1","S∞=b₁/(1−q), |q|<1"],["Logarifmlar","logₐ1=0; logₐa=1","logₐ(xy)=logₐx+logₐy","logₐ(x/y)=logₐx−logₐy","logₐ(xᵖ)=p logₐx","logₐb=log꜀b/log꜀a=1/logᵦa","lg(10ⁿ)=n; ln(eⁿ)=n"],["Daraja va ildiz","aⁿaᵐ=aⁿ⁺ᵐ; aⁿ/aᵐ=aⁿ⁻ᵐ","(aᵐ)ⁿ=aᵐⁿ; (ab)ⁿ=aⁿbⁿ","(a/b)ⁿ=aⁿ/bⁿ; a⁻ⁿ=1/aⁿ","ⁿ√(aᵏ)=aᵏ⁄ⁿ (a>0)","√(a²)=|a|; ⁿ√(aⁿ)=a (n toq)"],["Urinma va normal","y=f(x₀)+f′(x₀)(x−x₀)","y=f(x₀)−(x−x₀)/f′(x₀), f′(x₀)≠0"],["Hosila","(xⁿ)′=nxⁿ⁻¹; (aˣ)′=aˣ ln a","(eˣ)′=eˣ; (ln x)′=1/x","(logₐx)′=1/(x ln a)","(sin x)′=cos x; (cos x)′=−sin x","(tg x)′=1/cos²x; (ctg x)′=−1/sin²x","(u±v)′=u′±v′; (ku)′=ku′","(uv)′=u′v+uv′; (u/v)′=(u′v−uv′)/v²"],["Integral","∫xⁿ dx=xⁿ⁺¹/(n+1)+C, n≠−1","∫dx/x=ln|x|+C; ∫eˣ dx=eˣ+C","∫aˣ dx=aˣ/ln a+C","∫sin x dx=−cos x+C; ∫cos x dx=sin x+C","∫ₐᵇ f(x)dx=F(b)−F(a)","∫ₐᵇ f=−∫ᵦᵃ f; ∫ₐᵇ f=∫ₐᶜ f+∫꜀ᵇ f","∫₋ₐᵃ f(x)dx=0 (f toq bo‘lsa)"],["O‘rtacha qiymatlar","A=(a₁+…+aₙ)/n","G=ⁿ√(a₁·…·aₙ)"],["Trigonometriya","sin²α+cos²α=1","tg α=sin α/cos α; ctg α=cos α/sin α","1+tg²α=1/cos²α; 1+ctg²α=1/sin²α","sin(α±β)=sinα cosβ±cosα sinβ","cos(α±β)=cosα cosβ∓sinα sinβ","tg(α±β)=(tgα±tgβ)/(1∓tgα tgβ)","ctg(α±β)=(ctgα ctgβ∓1)/(ctgβ±ctgα)","sinα+sinβ=2sin((α+β)/2)cos((α−β)/2)","sinα−sinβ=2cos((α+β)/2)sin((α−β)/2)","cosα+cosβ=2cos((α+β)/2)cos((α−β)/2)","cosα−cosβ=−2sin((α+β)/2)sin((α−β)/2)","α: 0°, 30°, 45°, 60°, 90°","sin: 0, 1/2, √2/2, √3/2, 1","cos: 1, √3/2, √2/2, 1/2, 0"],["Uchburchak","p=(a+b+c)/2; S=√(p(p−a)(p−b)(p−c))","S=ab sinγ/2=ch꜀/2","a/sinα=b/sinβ=c/sinγ=2R","a²=b²+c²−2bc cosα","r=2S/(a+b+c); R=abc/(4S)","To‘g‘ri burchakli: a²+b²=c²; a=c sinα; b=c cosα; a=b tgα"],["To‘rtburchaklar","Parallelogramm: S=ah=ab sinα","Romb: S=d₁d₂/2=a² sinα","Trapetsiya: S=(a+b)h/2"],["Vektorlar","|a|=√(x²+y²+z²)","a·b=|a||b|cosφ","a·b=x₁x₂+y₁y₂ (2D)","λa=(λx;λy;λz)"],["Aylana va doira","L=2πR; S=πR²","S sektor=πR²α/360°","S segment=R²(α−sinα)/2 (α radian)"],["Stereometriya","Prizma: V=SH; piramida: V=SH/3","Kesik piramida: V=h(S₁+√(S₁S₂)+S₂)/3","Silindr: S yon=2πRH; V=πR²H","Konus: S yon=πRl (l — yasovchi); V=πR²H/3","Kesik konus: V=πh(R₁²+R₁R₂+R₂²)/3","Shar: S=4πR²; V=4πR³/3","Shar segmenti: V=πH²(R−H/3); S egri=2πRH"]];
+const formulaBtn=document.createElement('button');
+formulaBtn.type='button';formulaBtn.className='secondary-btn compact';formulaBtn.textContent='ƒ(x)';formulaBtn.title='Matematika formulalari';formulaBtn.setAttribute('aria-label','Matematika formulalari');formulaBtn.hidden=true;
+$('finishExam').before(formulaBtn);
+const formulaDialog=document.createElement('dialog');
+formulaDialog.style.cssText='width:min(94vw,720px);max-height:85dvh;overflow:auto;background:#101b2e;color:#fff;border:1px solid #65748d;border-radius:18px;padding:16px;box-sizing:border-box;z-index:99999';
+formulaDialog.setAttribute('aria-label','Matematika formulalari');
+const formulaClose=document.createElement('button');formulaClose.type='button';formulaClose.className='secondary-btn';formulaClose.textContent='✕ Yopish';formulaClose.style.cssText='position:sticky;top:0;float:right;z-index:1';formulaClose.onclick=()=>formulaDialog.close();
+formulaDialog.append(formulaClose);
+const formulaTitle=document.createElement('h2');formulaTitle.textContent='ƒ(x) Formulalar';formulaDialog.append(formulaTitle);
+const formulaNote=document.createElement('p');formulaNote.textContent='Manba: Farrux Odilov formulalar jadvali. Qisqartirilgan va ayrim xatolari tuzatilgan. Taymer davom etadi.';formulaDialog.append(formulaNote);
+for(const [title,...items] of formulaGroups){const section=document.createElement('section');const h=document.createElement('h3');h.textContent=title;h.style.color='#ffd477';section.append(h);for(const item of items){const p=document.createElement('p');p.textContent=item;p.style.cssText='padding:8px;background:#19263b;border-radius:8px;overflow-wrap:anywhere;line-height:1.6';section.append(p)}formulaDialog.append(section)}
+document.body.append(formulaDialog);
+formulaBtn.onclick=()=>{if(exam&&!exam.busy&&!exam.expired&&subjects.key(exam.test.subject)===subjects.key('Matematika')&&!formulaDialog.open)formulaDialog.showModal()};
+
 init();
 
 
