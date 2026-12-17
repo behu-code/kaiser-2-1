@@ -228,14 +228,17 @@ async function profile(id) {
  <form id="profileForm">
  <label>Ilovada ko‘rinadigan ism<input name="alias" maxlength="50" placeholder="${esc(u.first_name)}" value="${esc(u.display_name)}"></label>
  <small>Bo‘sh qoldirsangiz, Telegramdagi ism ko‘rinadi.</small>
- <label>Coin qo‘shish yoki ayirish<input type="number" name="amount" min="-100000" max="100000" placeholder="Masalan, 50 yoki -20"></label>
+ <label>Coin amali<select name="coin_action"><option value="add">+ Coin qo‘shish</option><option value="subtract">− Coin ayirish</option></select></label><label>Coin miqdori<input type="number" inputmode="numeric" name="amount" min="0" max="100000" step="1" placeholder="Masalan, 50"></label>
  <label>Balansni o‘zgartirish sababi<input name="reason" maxlength="120" placeholder="Foydalanuvchiga ham ko‘rinadi"></label>
  ${u.self ? '' : '<label class="check"><input type="checkbox" name="blocked" ' + (u.is_blocked ? 'checked' : '') + '> Ilovaga kirishni bloklash</label>'}
  <button class="primary">Saqlash</button></form>
  <h3>So‘nggi natijalar</h3>${lines(u.history.map((h) => [h.title, date(h.submitted_at), '<b>' + Number(h.percent) + '%</b>']))}
  <h3>Coin tarixi</h3>${lines(u.ledger.map((h) => [h.reason, date(h.created_at), '<b class="gold">' + (h.amount > 0 ? '+' : '') + h.amount + '</b>']))}`);
   bind('profileForm', async (d) => {
-    const amount = Number(d.amount);
+    const quantity = Number(d.amount || 0);
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000) throw Error("Coin miqdori 0–100000 oralig‘ida butun son bo‘lishi kerak.");
+    const amount = d.coin_action === "subtract" ? -quantity : quantity;
+    if (u.coins + amount < 0) throw Error("Balansda yetarli coin yo‘q.");
     if (amount && !d.reason.trim()) throw Error('Coin o‘zgarishi sababini yozing.');
     if (
       (amount || !!d.blocked !== u.is_blocked) &&
