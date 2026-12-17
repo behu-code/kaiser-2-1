@@ -129,6 +129,7 @@ const titles = {
   tests: 'Testlar',
   results: 'Natijalar',
   stars: 'Telegram Stars',
+  ai: 'AI sozlamalari',
 };
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => navigate(b.dataset.page)));
 async function navigate(next) {
@@ -142,12 +143,12 @@ async function navigate(next) {
   window.scrollTo(0, 0);
   try {
     const data = await api(
-      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales' }[next],
+      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', ai: 'ai-settings' }[next],
     );
     if (run !== generation) return;
     $('gate').hidden = true;
     $('layout').hidden = false;
-    ({ home, people, tests, results, stars })[next](data);
+    ({ home, people, tests, results, stars, ai })[next](data);
   } catch (e) {
     if (run === generation) {
       box.textContent = e.message;
@@ -531,3 +532,38 @@ $('return').onclick = () => {
   if (token) sessionStorage.setItem('kaiser_admin_return', token);
 };
 if (tg?.initData || token) navigate('home');
+
+function ai(d) {
+  const source=d.source==='environment'?'Render muhiti':d.source==='admin'?'Admin panel':'Sozlanmagan';
+  box.innerHTML=`<section class="panel"><h2>KAISER AI</h2><p><b>${d.enabled?'Faol — kalit mavjud':'Faol emas'}</b></p><small>Kalit manbasi: ${source} · ${date(d.updated_at)}</small><p>Writing, Speaking va AI maslahatchi uchun OpenAI ulanishi. Mavjud kalit hech qachon ko‘rsatilmaydi. Sinov so‘roviga OpenAI API tariflari qo‘llanadi.</p><p id="ai-notice" role="status" aria-live="polite"></p>
+  ${d.source!=='environment'?'<form id="ai-config" autocomplete="off"><label for="ai-key">OpenAI API key</label><input id="ai-key" type="password" placeholder="sk-..." required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="503"><button class="primary" type="submit">Saqlash va tekshirish</button></form>':'<p>Render kaliti ustun. Uni Render sozlamalaridan boshqaring.</p>'}
+  <div class="tools">${d.configured?'<button id="ai-check">Ulanishni tekshirish</button>':''}${d.stored?'<button id="ai-remove">Saqlangan kalitni o‘chirish</button>':''}</div><small>Kalit shifrlangan holda serverda saqlanadi. Uni chat orqali yubormang.</small></section>`;
+  const run=generation;
+  const action=async(btn,work)=>{
+    const buttons=Array.from(box.querySelectorAll('button'));
+    buttons.forEach(b=>b.disabled=true);
+    const notice=$('ai-notice');
+    notice.textContent='Tekshirilmoqda…';
+    try{
+      const result=await work();
+      if(run!==generation)return;
+      if(result.refresh){ai(result.data);$('ai-notice').textContent=result.message;}
+      else notice.textContent=result.message;
+    }catch(e){if(run===generation)notice.textContent=e.message;}
+    finally{buttons.forEach(b=>b.disabled=false);}
+  };
+  if($('ai-config'))$('ai-config').onsubmit=e=>{
+    e.preventDefault();
+    const field=$('ai-key'),value=field.value.trim();
+    field.value='';
+    action(e.submitter,async()=>{
+      const result=await api('ai-settings',{key:value});
+      return {refresh:true,data:result,message:'Kalit shifrlangan holda saqlandi. '+result.check.message};
+    });
+  };
+  if($('ai-check'))$('ai-check').onclick=e=>action(e.currentTarget,async()=>({message:(await api('ai-settings/check',{})).message}));
+  if($('ai-remove'))$('ai-remove').onclick=e=>{
+    if(!confirm('Saqlangan API kalitini o‘chirasizmi? Render kaliti bo‘lmasa, KAISER AI to‘xtaydi.'))return;
+    action(e.currentTarget,async()=>({refresh:true,data:await api('ai-settings',undefined,'DELETE'),message:'Saqlangan kalit o‘chirildi.'}));
+  };
+}

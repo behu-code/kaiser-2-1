@@ -688,7 +688,7 @@ platform({
 gamesRoutes({app,pool,requireUser});
 satRoutes({app,pool,requireUser});
 officialSatRoutes({app,pool,requireUser});
-aiRoutes({app,pool,requireUser});
+aiRoutes({app,pool,requireUser,requireAdmin});
 app.use((err, _req, res, _next) => {
   if (err.httpCode) return res.status(err.httpCode).json({ error: err.message });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Fayl juda katta.' });
