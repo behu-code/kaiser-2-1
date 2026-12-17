@@ -1,3 +1,4 @@
+import {upgradeAi,aiRoutes} from './kaiser-ai.js';
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
 import fs from 'node:fs';
 import { upgradeGames, gamesRoutes } from './games.js';
@@ -687,6 +688,7 @@ platform({
 gamesRoutes({app,pool,requireUser});
 satRoutes({app,pool,requireUser});
 officialSatRoutes({app,pool,requireUser});
+aiRoutes({app,pool,requireUser});
 app.use((err, _req, res, _next) => {
   if (err.httpCode) return res.status(err.httpCode).json({ error: err.message });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Fayl juda katta.' });
@@ -700,6 +702,7 @@ await upgrade(pool);
 await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
+await upgradeAi(pool);
 
 let bot;
 if (TOKEN) {
@@ -824,5 +827,6 @@ if (TOKEN) {
 } else console.warn('BOT_TOKEN yo‘q: web server ishlaydi, Telegram bot o‘chiq.');
 
 app.listen(PORT, () => console.log(`KAISER 2.2: http://localhost:${PORT}`));
+
 
 

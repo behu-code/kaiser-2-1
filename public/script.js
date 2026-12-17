@@ -14,8 +14,9 @@ let ieltsSection = 'p1';
 let ieltsOpen = null;
 const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['mock','Mock · Reading / Listening']];
 const subjects = window.KaiserSubjects;
-const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay', 'satExam', 'satOfficial'];
+const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay', 'satExam', 'satOfficial', 'kaiserAI'];
 function showView(id) {
+  if (id !== 'kaiserAI' && !$('kaiserAI').hidden) window.KaiserAI?.leave();
   if (id !== 'satOfficial' && !$('satOfficial').hidden) window.KaiserSatOfficial?.leave();
   if (id !== 'satExam' && !$('satExam').hidden) window.KaiserSat?.leave();
   if (id !== 'gameplay' && !$('gameplay').hidden) window.KaiserArcade?.leave();
@@ -650,5 +651,6 @@ async function loadRewards() {
   }
 }
 $('bonus').onclick = $('resultRewards').onclick = loadRewards;
+
 
 
