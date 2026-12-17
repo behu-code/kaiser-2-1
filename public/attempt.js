@@ -313,6 +313,7 @@ $('sheetClose').onclick = () => {
   $('answerSheet').hidden = true;
 };
 function back() {
+  if (!$('satOfficial').hidden) { window.KaiserSatOfficial.exit(); return; }
   if (!$('satExam').hidden) { window.KaiserSat.exit(); return; }
   if (!$('gameplay').hidden) { window.KaiserArcade.openHub(); return; }
   if (ieltsOpen) { closeIelts(); return; }

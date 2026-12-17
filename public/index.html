@@ -7,7 +7,7 @@
     <title>KAISER — Examination Platform</title>
     <link rel="stylesheet" href="style.css?v=ms-original-40" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-      <link rel="stylesheet" href="arcade.css?v=1" /><link rel="stylesheet" href="sat.css?v=1" />
+      <link rel="stylesheet" href="arcade.css?v=1" /><link rel="stylesheet" href="sat.css?v=3" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -224,6 +224,7 @@
           <div id="ieltsResult" class="panel" hidden aria-live="polite"></div>
           <iframe id="ieltsFrame" title="IELTS interaktiv test" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
         </section>
+        <section id="satOfficial" class="view" hidden><div id="satOfficialScreen"></div></section>
         <section id="satExam" class="view" hidden><div id="satScreen"></div></section>
         <section id="result" class="view" hidden>
           <div class="result-card">
@@ -256,10 +257,11 @@
       </nav>
     </div>
     <script src="subjects.js?v=sat-1"></script>
-    <script src="script.js?v=sat-2"></script>
+    <script src="script.js?v=sat-3"></script>
     <script src="arcade.js?v=1"></script>
-    <script src="sat.js?v=2"></script>
-    <script src="attempt.js?v=sat-1"></script>
+    <script src="sat.js?v=3"></script>
+    <script src="sat-official.js?v=1"></script>
+    <script src="attempt.js?v=sat-3"></script>
   </body>
 </html>
 
