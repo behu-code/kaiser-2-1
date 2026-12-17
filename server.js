@@ -157,12 +157,31 @@ async function saveUser(tgUser) {
     username=EXCLUDED.username, photo_url=EXCLUDED.photo_url, last_seen_at=NOW()`,
     [String(tgUser.id), tgUser.first_name || '', tgUser.last_name || '', tgUser.username || null, tgUser.photo_url || null]);
 }
+const REQUIRED_CHANNELS = ['@xasanov_team', '@musurmonov_b'];
+const SUBSCRIPTION_ERROR = 'Davom etish uchun @xasanov_team va @musurmonov_b kanallariga obuna bo‘ling va Telegram botda obunani tekshiring.';
+async function hasRequiredSubscription(userId) {
+  if (ADMIN_ID && String(userId) === ADMIN_ID) return true;
+  if (!bot) return false;
+  try {
+    const members = await Promise.all(REQUIRED_CHANNELS.map(channel => bot.api.getChatMember(channel, Number(userId))));
+    return members.every(m => ['creator','administrator','member'].includes(m.status) || (m.status === 'restricted' && m.is_member));
+  } catch (e) {
+    console.error('Subscription check failed:', e.message);
+    return false;
+  }
+}
+function subscriptionKeyboard() {
+  return new InlineKeyboard().url('➕ Xasanov Team','https://t.me/xasanov_team').row()
+    .url('➕ Musurmonov','https://t.me/musurmonov_b').row()
+    .text('✅ Obunani tekshirish','check_subscription');
+}
+
 async function requireUser(req, res, next) {
   const initUser = verifyTelegramInitData(req.get('x-telegram-init-data') || '');
   const sessionUser = verifySession((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
   const tgUser = initUser || sessionUser;
   if (!tgUser?.id) return res.status(401).json({ error: 'Telegram orqali botning Open tugmasidan kiring.' });
-  try { await saveUser(tgUser); req.tgUser = tgUser; next(); }
+  try { if (!(await hasRequiredSubscription(tgUser.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'}); await saveUser(tgUser); req.tgUser = tgUser; next(); }
   catch (e) { next(e); }
 }
 function requireAdmin(req, res, next) {
@@ -223,7 +242,7 @@ app.get('/api/config', (_req,res) => res.json({
 app.post('/api/auth/widget', async (req,res) => {
   const user = verifyWidgetLogin(req.body || {});
   if (!user?.id) return res.status(401).json({ error: 'Telegram login tekshiruvdan o‘tmadi.' });
-  try { await saveUser(user); res.json({ token: makeSession(user), user, admin: String(user.id) === ADMIN_ID }); }
+  try { if (!(await hasRequiredSubscription(user.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'}); await saveUser(user); res.json({ token: makeSession(user), user, admin: String(user.id) === ADMIN_ID }); }
   catch (e) { console.error(e); res.sendStatus(500); }
 });
 
@@ -454,6 +473,18 @@ if (TOKEN) {
     } finally { client.release(); }
   });
   const admin = ctx => ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
+  // Payment handlers above remain available to settle existing purchases.
+  bot.use(async (ctx, next) => {
+    if (!ctx.from || ctx.callbackQuery?.data === 'check_subscription' || await hasRequiredSubscription(ctx.from.id)) return next();
+    if (ctx.callbackQuery) await ctx.answerCallbackQuery();
+    if (ctx.chat) await ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup: subscriptionKeyboard()});
+  });
+  bot.callbackQuery('check_subscription', async ctx => {
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. Ikkala kanalga obuna bo‘ling.',show_alert:true});
+    await ctx.answerCallbackQuery({text:'Obuna tasdiqlandi!'});
+    const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL) : undefined;
+    await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
+  });
   bot.command('start', async ctx => {
     const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL) : undefined;
     await ctx.reply(admin(ctx) ? 'KAISER Admin. PDF test yuborishingiz mumkin. Caption: Test nomi | Fan. Keyin javoblar kalitini yuboring. /stats — statistika.' : 'KAISER test platformasiga xush kelibsiz. Ilovani ochish uchun tugmani bosing.', {reply_markup:kb});
