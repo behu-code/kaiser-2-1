@@ -308,7 +308,7 @@ async function submitExam(auto = false) {
     });
     forget(x);
     closeExam();
-    showResult(r);
+    showResult({...r,certificateId:x.attempt_id,certificateSubject:x.test.subject,certificateTitle:x.test.title});
   } catch (e) {
     x.busy = false;
     toast(e.message);
