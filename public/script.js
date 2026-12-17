@@ -7,6 +7,7 @@ let sessionToken = sessionStorage.getItem('kaiser_admin_return') || localStorage
 let currentUser = null,
   isAdmin = false;
 let testsCache = [];
+let satMockCount = 0;
 let selectedSubject = null;
 let ieltsSection = 'p1';
 let ieltsOpen = null;
@@ -159,7 +160,8 @@ async function enterApp() {
 }
 async function refreshDashboard() {
   try {
-    const [me, tests, missions] = await Promise.all([api('/api/me'), api('/api/tests'), api('/api/rewards')]);
+    const [me, tests, missions, satMocks] = await Promise.all([api('/api/me'), api('/api/tests'), api('/api/rewards'), api('/api/sat/mocks').catch(()=>null)]);
+    if(Array.isArray(satMocks))satMockCount=satMocks.length;
     const available = missions
       .filter((x) => !x.claimed && x.progress === x.target)
       .reduce((n, x) => n + x.coins, 0);
@@ -184,7 +186,7 @@ function renderSubjects() {
   const catalog = subjects.list(testsCache);
   const grid = $('subjectGrid');
   if (selectedSubject && !catalog.some(item => item.key === selectedSubject)) selectedSubject = null;
-  $('subjectTotal').textContent = (testsCache.length+3) + ' ta test';
+  $('subjectTotal').textContent = (testsCache.length+satMockCount) + ' ta test';
   grid.replaceChildren();
   for (const item of catalog) {
     const b = document.createElement('button');
@@ -201,7 +203,7 @@ function renderSubjects() {
     const name = document.createElement('strong');
     name.textContent = item.name;
     const count = document.createElement('small');
-    count.textContent = (item.count + (item.key===subjects.key('SAT')?3:0)) + ' ta test';
+    count.textContent = (item.count + (item.key===subjects.key('SAT')?satMockCount:0)) + ' ta test';
     copy.append(name,count);
     const arrow = document.createElement('span');
     arrow.className = 'subject-arrow';
@@ -265,7 +267,7 @@ function renderTests() {
           (filter === 'resumable' ? t.resumable : filter === 'free' ? t.coin_price === 0 : t.coin_price > 0)),
     )
     .sort((a, b) => Number(b.resumable) - Number(a.resumable));
-  $('totalTests').textContent = (selectedSubject===subjects.key('SAT')?3+' ta adaptiv mock'+(subjectTests.length?' · '+subjectTests.length+' ta PDF':''):tests.length + ' / ' + subjectTests.length + ' ta test');
+  $('totalTests').textContent = (selectedSubject===subjects.key('SAT')?satMockCount+' ta adaptiv mock'+(subjectTests.length?' · '+subjectTests.length+' ta PDF':''):tests.length + ' / ' + subjectTests.length + ' ta test');
   if (!tests.length) {
     if(selectedSubject===subjects.key('SAT'))return;
     box.innerHTML =

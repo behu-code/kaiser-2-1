@@ -1,4 +1,5 @@
-export const MOCKS=Array.from({length:3},(_,i)=>({id:'sat-'+(i+1),title:'KAISER SAT Mock 0'+(i+1),questions:98,minutes:134}));
+import {expandedBank} from './sat-expanded.js';
+export const MOCKS=Array.from({length:20},(_,i)=>({id:'sat-'+(i+1),title:'KAISER SAT Mock '+String(i+1).padStart(2,'0'),questions:98,minutes:134}));
 function rng(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296}
 function shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const ctx=[
@@ -39,7 +40,7 @@ function math(seed,level){const r=rng(seed),hard=level==='hard',easy=level==='ea
  if(i%4===3)return {prompt,answer:String(ans),options:null,explanation:why,topic};
  return mc(prompt,String(ans),[String(ans+1),String(ans+Math.max(2,a)),String(ans-1)],why,topic,r)
 })}
-export function bank(mockId){const n=MOCKS.findIndex(m=>m.id===mockId)+1;if(!n)throw Error('Unknown mock');const seed=n*971;return {rw1:rw(seed,'medium'),rwEasy:rw(seed+22,'easy'),rwHard:rw(seed+58,'hard'),m1:math(seed+81,'medium'),mEasy:math(seed+104,'easy'),mHard:math(seed+132,'hard')}}
+export function bank(mockId){const n=MOCKS.findIndex(m=>m.id===mockId)+1;if(!n)throw Error('Unknown mock');if(n>=4)return expandedBank(n);const seed=n*971;return {rw1:rw(seed,'medium'),rwEasy:rw(seed+22,'easy'),rwHard:rw(seed+58,'hard'),m1:math(seed+81,'medium'),mEasy:math(seed+104,'easy'),mHard:math(seed+132,'hard')}}
 export function correct(q,value){if(value===undefined||value===null||String(value).trim()==='')return false;if(q.options)return q.answer===String(value);const s=String(value).trim();if(!/^[-+]?\d+(?:\.\d+)?(?:\/[-+]?\d+(?:\.\d+)?)?$/.test(s))return false;const [a,b]=s.split('/').map(Number);return Math.abs((b===undefined?a:a/b)-Number(q.answer))<1e-8}
 export const route=(n,total)=>n>=Math.ceil(total*.69)?'Hard':'Easy';
 export function scale(first,second,total,track){const raw=first+second;return Math.max(200,Math.min(800,10*Math.round((200+(track==='Hard'?600:460)*raw/(total*2))/10)))}
