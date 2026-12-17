@@ -333,6 +333,7 @@ $('sheetClose').onclick = () => {
   $('answerSheet').hidden = true;
 };
 function back() {
+  if(window.KaiserSatTools?.isOpen()){window.KaiserSatTools.close();return;}
   if(formulaDialog.open){formulaDialog.close();return;}
   if (!$('satOfficial').hidden) { window.KaiserSatOfficial.exit(); return; }
   if (!$('satExam').hidden) { window.KaiserSat.exit(); return; }
