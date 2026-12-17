@@ -7,7 +7,7 @@
   function setNotice(t=''){notice.textContent=t;}
   function updateButton(){submit.disabled=pending||!status?.enabled||status.remaining<1||(kind==='speaking'&&status.audioRemaining<1)||Boolean(recorder&&recorder.state==='recording');submit.textContent=pending?'AI tahlil qilmoqda…':labels[kind];}
   async function refresh(){
-    try{status=await api('/api/ai/status');el('aiState').textContent=status.enabled?'Bugun '+status.remaining+' ta so‘rov':'Ulanish kutilmoqda';if(!status.enabled)setNotice('KAISER AI tayyor. Administrator OpenAI API ulanishini faollashtirgach, tahlil boshlanadi.');}
+    try{status=await api('/api/ai/status');el('aiState').textContent=status.enabled?'Bugun '+status.remaining+' ta so‘rov':'Ulanish kutilmoqda';if(!status.enabled)setNotice('KAISER AI tayyor. Administrator bepul Cloudflare AI ulanishini faollashtirgach, tahlil boshlanadi.');}
     catch(e){status=null;el('aiState').textContent='Ulanish xatosi';setNotice(e.message);}
     updateButton();
   }
@@ -63,6 +63,25 @@
     for(let i=0;i<pcm.length;i++){const s=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true);}
     return fileData(new Blob([buf],{type:'audio/wav'}));
   }
+  el('aiOffline').onclick=()=>{
+    const text=el('aiEssay').value.trim();
+    const words=text.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[];
+    if(words.length<15){setNotice('Kamida 15 so‘zli inglizcha javob yozing.');return;}
+    const paragraphs=text.split(/\n\s*\n/).filter(p=>p.trim()).length;
+    const sentences=text.split(/[.!?]+/).filter(p=>p.trim()).length;
+    const target=el('aiExam').value==='ielts'?(el('aiMode').value==='task2'?250:150):null;
+    const counts=new Map();
+    for(const w of words.map(w=>w.toLowerCase()).filter(w=>w.length>=5))counts.set(w,(counts.get(w)||0)+1);
+    const repeated=[...counts].filter(([,n])=>n>=4).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    result.replaceChildren();
+    const card=element('article',undefined,'ai-result-card');
+    card.append(element('h3','Tezkor matn diagnostikasi'),element('small','Qurilmangizda hisoblandi. AI bahosi yoki rasmiy band emas.'),element('p',words.length+' so‘z · '+paragraphs+' bo‘lim · '+sentences+' gap'));
+    if(target)card.append(element('p',words.length<target?'So‘z soni '+target+' dan kam. Dalillar va misollarni rivojlantiring.':'So‘z soni '+target+' yoki undan ko‘p. G‘oyalarni aniq va izchil ifodalashni tekshiring.'));
+    card.append(element('p',paragraphs===1?'Javobni mazmunli paragraflarga ajratishni ko‘rib chiqing.':'Har bir paragrafda bitta asosiy fikr va dalil bo‘lishini tekshiring.'));
+    if(repeated.length)card.append(element('p','Takror ishlatilgan so‘zlar: '+repeated.map(([w,n])=>w+' ('+n+')').join(', ')+'. Takrorlar har doim xato emas; kontekstni tekshiring.'));
+    card.append(element('p','Grammatika, mazmun va band darajasini ishonchli aniqlash uchun AI ulanishi kerak.'));
+    result.append(card);result.scrollIntoView({behavior:'smooth',block:'start'});
+  };
   function renderAssessment(r,exam){
     result.replaceChildren();
     let score=exam==='ielts'?(r.band==null?'—':Number(r.band).toFixed(1)):(r.cefr&&r.cefr!=='not_assessable'?r.cefr:'—');

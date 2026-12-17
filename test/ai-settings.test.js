@@ -1,42 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encryptApiKey,decryptApiKey,validApiKey,verifyAiKey,getAiKey,aiSettingsRoutes} from '../ai-settings.js';
-const fake='sk-'+ 'x'.repeat(48);
-process.env.SESSION_SECRET='test-only-secret-not-production-123456789';
-test('encrypted keys round-trip with randomized cipher and reject tampering',()=>{
- const encrypted=encryptApiKey(fake);
- assert.equal(decryptApiKey(encrypted),fake);
- assert.notEqual(encrypted,encryptApiKey(fake));assert.ok(!encrypted.includes(fake));
- const fields=encrypted.split('.');fields[2]=(fields[2][0]==='A'?'B':'A')+fields[2].slice(1);
- assert.throws(()=>decryptApiKey(fields.join('.')));
- assert.equal(validApiKey('bad key'),false);
+import {encryptConfig,decryptConfig,freeSubscriptions,askFree,transcribeFree,aiSettingsRoutes} from '../ai-settings.js';
+const c={account:'a'.repeat(32),token:'t'.repeat(40)};
+process.env.SESSION_SECRET='test-only-not-production-secret-12345678';
+const free={success:true,result:[]};
+const freeRow={state:'Provisioned',price:0,rate_plan:{id:'workers_free',public_name:'Workers Free'}};
+test('encryption randomized, authenticated, and never plaintext',()=>{
+ const v=encryptConfig(c);assert.deepEqual(decryptConfig(v),c);assert.notEqual(v,encryptConfig(c));assert.ok(!v.includes(c.token));
+ const parts=v.split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);assert.throws(()=>decryptConfig(parts.join('.')));
 });
-test('key lookup decrypts stored value and prioritizes environment',async()=>{
- const env=process.env.OPENAI_API_KEY;delete process.env.OPENAI_API_KEY;
- try {
- const pool={query:async()=>({rows:[{encrypted_key:encryptApiKey(fake)}]})};
- assert.equal(await getAiKey(pool),fake);
- process.env.OPENAI_API_KEY='test-env';assert.equal(await getAiKey(pool),'test-env');
- }finally{if(env===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=env;}
+test('only clearly free subscriptions pass',()=>{
+ assert.equal(freeSubscriptions(free),true);
+ assert.equal(freeSubscriptions({success:true,result:[freeRow]}),true);
+ for(const result of [[{...freeRow,price:5}],[{...freeRow,rate_plan:{id:'workers_paid'}}],[{...freeRow,state:'Trial'}],[{}],[{...freeRow,rate_plan:{id:'unknown'}}]])assert.equal(freeSubscriptions({success:true,result}),false);
+ assert.equal(freeSubscriptions({success:true,result:[],result_info:{total_pages:2}}),false);
 });
-test('provider test distinguishes invalid key and quota without exposing credentials',async()=>{
- for(const status of [200,401,429]){
-  const result=await verifyAiKey(fake,'test-model',async(url,options)=>{
-   assert.equal(options.headers.Authorization,'Bearer '+fake);
-   assert.equal(JSON.parse(options.body).store,false);
-   return {ok:status===200,status};
-  });
-  assert.equal(result.ok,status===200);assert.equal(Boolean(result.invalid),status===401);
-  assert.ok(!JSON.stringify(result).includes(fake));
- }
+test('paid plan cannot call model',async()=>{
+ let n=0;await assert.rejects(askFree(c,{input:[]},async()=>{n++;return {ok:true,json:async()=>({success:true,result:[{...freeRow,price:5}]})};}),/Pullik/);assert.equal(n,1);
 });
-test('admin status route demands both authorization middlewares and never returns encrypted or raw key',async()=>{
- const a=()=>{},b=()=>{},routes={};
- const app={get:(p,...f)=>routes['GET '+p]=f,post:(p,...f)=>routes['POST '+p]=f,delete:(p,...f)=>routes['DELETE '+p]=f};
- const encrypted=encryptApiKey(fake);
- aiSettingsRoutes({app,pool:{query:async()=>({rows:[{encrypted_key:encrypted,updated_at:'test'}]})},requireUser:a,requireAdmin:b,textModel:()=>''});
+test('free chat passes verified account, fixed endpoint and text',async()=>{
+ const calls=[];
+ const answer=await askFree(c,{instructions:'Tutor',input:[{content:[{type:'input_text',text:'Hello'}]}],max_output_tokens:100},async(url,o)=>{calls.push([url,o]);return {ok:true,json:async()=>url.endsWith('/subscriptions')?free:{choices:[{message:{content:'OK'}}]}};});
+ assert.equal(answer,'OK');assert.equal(calls.length,2);assert.match(calls[1][0],/api.cloudflare.com/);assert.equal(JSON.parse(calls[1][1].body).model,'@cf/openai/gpt-oss-20b');
+});
+test('audio transcription uses actual base64 and verified plan',async()=>{
+ const text=await transcribeFree(c,'data:audio/wav;base64,AAAA',async(url,o)=>({ok:true,json:async()=>url.endsWith('/subscriptions')?free:(assert.equal(JSON.parse(o.body).audio,'AAAA'),{result:{text:'This is a long enough sample of spoken English today.'}})}));
+ assert.match(text,/spoken English/);
+});
+test('admin routes protected and key never returned',async()=>{
+ const a=()=>{},b=()=>{},routes={};const app={get:(p,...f)=>routes['GET '+p]=f,post:(p,...f)=>routes['POST '+p]=f,delete:(p,...f)=>routes['DELETE '+p]=f};
+ const encrypted=encryptConfig(c);aiSettingsRoutes({app,pool:{query:async()=>({rows:[{encrypted_config:encrypted}]})},requireUser:a,requireAdmin:b});
  for(const f of Object.values(routes)){assert.equal(f[0],a);assert.equal(f[1],b);}
- let result;
- await routes['GET /api/admin/ai-settings'][2]({}, {set(){return this},json(x){result=x;}});
- assert.equal(result.configured,true);assert.ok(!JSON.stringify(result).includes(encrypted));assert.ok(!JSON.stringify(result).includes(fake));
+ let result;await routes['GET /api/admin/ai-settings'][2]({}, {set(){return this},json(x){result=x;}});
+ assert.equal(result.configured,true);assert.ok(!JSON.stringify(result).includes(c.token));assert.ok(!JSON.stringify(result).includes(encrypted));
 });

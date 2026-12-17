@@ -533,37 +533,26 @@ $('return').onclick = () => {
 };
 if (tg?.initData || token) navigate('home');
 
+
 function ai(d) {
-  const source=d.source==='environment'?'Render muhiti':d.source==='admin'?'Admin panel':'Sozlanmagan';
-  box.innerHTML=`<section class="panel"><h2>KAISER AI</h2><p><b>${d.enabled?'Faol — kalit mavjud':'Faol emas'}</b></p><small>Kalit manbasi: ${source} · ${date(d.updated_at)}</small><p>Writing, Speaking va AI maslahatchi uchun OpenAI ulanishi. Mavjud kalit hech qachon ko‘rsatilmaydi. Sinov so‘roviga OpenAI API tariflari qo‘llanadi.</p><p id="ai-notice" role="status" aria-live="polite"></p>
-  ${d.source!=='environment'?'<form id="ai-config" autocomplete="off"><label for="ai-key">OpenAI API key</label><input id="ai-key" type="password" placeholder="sk-..." required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="503"><button class="primary" type="submit">Saqlash va tekshirish</button></form>':'<p>Render kaliti ustun. Uni Render sozlamalaridan boshqaring.</p>'}
-  <div class="tools">${d.configured?'<button id="ai-check">Ulanishni tekshirish</button>':''}${d.stored?'<button id="ai-remove">Saqlangan kalitni o‘chirish</button>':''}</div><small>Kalit shifrlangan holda serverda saqlanadi. Uni chat orqali yubormang.</small></section>`;
+  box.innerHTML=`<section class="panel"><h2>KAISER AI · Bepul rejim</h2>
+    <p><b>${d.enabled?'Bepul token saqlangan':'Bepul AI ulanmagan'}</b></p><small>So‘nggi sozlash: ${date(d.updated_at)}</small>
+    <p>OpenAI pullik ulanishi o‘chirildi. Cloudflare Workers Free ishlatiladi. Pullik tarif aniqlansa yoki tarifni tekshirib bo‘lmasa, AI so‘rov yubormaydi.</p>
+    <p><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare dashboard</a> → Workers AI → Use REST API. Account ID va token oling. Token faqat kerakli hisobga cheklansin: Workers AI Read/Edit va Billing Read (tarifni tekshirish uchun). Billing Write kerak emas. To‘lov kartasi va Paid rejani ulamang.</p>
+    <p id="ai-notice" role="status" aria-live="polite"></p>
+    <form id="ai-config" autocomplete="off"><label for="ai-account">Cloudflare Account ID</label><input id="ai-account" required autocomplete="off" spellcheck="false" maxlength="32" placeholder="32 belgili Account ID"><label for="ai-key">Workers AI API token</label><input id="ai-key" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="256" placeholder="API token"><label><input id="ai-free-plan" type="checkbox" required> Workers Free tarifidan foydalanaman, pullik tarifga o‘tmayman.</label><button class="primary" type="submit">Bepul AI ulash va tekshirish</button></form>
+    <div class="tools">${d.configured?'<button id="ai-check">Ulanishni tekshirish</button>':''}${d.stored?'<button id="ai-remove">Saqlangan tokenni o‘chirish</button>':''}</div><small>Token shifrlangan holda serverda saqlanadi va qayta ko‘rsatilmaydi.</small></section>`;
   const run=generation;
-  const action=async(btn,work)=>{
-    const buttons=Array.from(box.querySelectorAll('button'));
-    buttons.forEach(b=>b.disabled=true);
-    const notice=$('ai-notice');
-    notice.textContent='Tekshirilmoqda…';
-    try{
-      const result=await work();
-      if(run!==generation)return;
-      if(result.refresh){ai(result.data);$('ai-notice').textContent=result.message;}
-      else notice.textContent=result.message;
-    }catch(e){if(run===generation)notice.textContent=e.message;}
-    finally{buttons.forEach(b=>b.disabled=false);}
+  const action=async(work)=>{
+    const buttons=Array.from(box.querySelectorAll('button'));buttons.forEach(b=>b.disabled=true);
+    const notice=$('ai-notice');notice.textContent='Tekshirilmoqda…';
+    try{const r=await work();if(run!==generation)return;if(r.refresh){ai(r.data);$('ai-notice').textContent=r.message;}else notice.textContent=r.message;}
+    catch(e){if(run===generation)notice.textContent=e.message;}finally{buttons.forEach(b=>b.disabled=false);}
   };
-  if($('ai-config'))$('ai-config').onsubmit=e=>{
-    e.preventDefault();
-    const field=$('ai-key'),value=field.value.trim();
-    field.value='';
-    action(e.submitter,async()=>{
-      const result=await api('ai-settings',{key:value});
-      return {refresh:true,data:result,message:'Kalit shifrlangan holda saqlandi. '+result.check.message};
-    });
+  $('ai-config').onsubmit=e=>{
+    e.preventDefault();const field=$('ai-key'),key=field.value.trim(),account=$('ai-account').value.trim(),freePlan=$('ai-free-plan').checked;field.value='';
+    action(async()=>{const r=await api('ai-settings',{account,key,freePlan});return {refresh:true,data:r,message:r.check.message};});
   };
-  if($('ai-check'))$('ai-check').onclick=e=>action(e.currentTarget,async()=>({message:(await api('ai-settings/check',{})).message}));
-  if($('ai-remove'))$('ai-remove').onclick=e=>{
-    if(!confirm('Saqlangan API kalitini o‘chirasizmi? Render kaliti bo‘lmasa, KAISER AI to‘xtaydi.'))return;
-    action(e.currentTarget,async()=>({refresh:true,data:await api('ai-settings',undefined,'DELETE'),message:'Saqlangan kalit o‘chirildi.'}));
-  };
+  if($('ai-check'))$('ai-check').onclick=()=>action(async()=>({message:(await api('ai-settings/check',{})).message}));
+  if($('ai-remove'))$('ai-remove').onclick=()=>{if(!confirm('Bepul AI tokenini o‘chirasizmi?'))return;action(async()=>({refresh:true,data:await api('ai-settings',undefined,'DELETE'),message:'Token o‘chirildi. AI to‘xtatildi.'}));};
 }

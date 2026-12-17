@@ -142,7 +142,7 @@
         </section>
         <section id="kaiserAI" class="view ai-page" hidden>
           <div class="ai-top"><button class="secondary-btn" id="aiBack" type="button">← Qaytish</button><span class="ai-state" id="aiState" role="status">Tekshirilmoqda…</span></div>
-          <div class="ai-hero"><h2>✦ KAISER AI</h2><p>Shaxsiy ingliz tili murabbiyi. Xatolaringizni aniqlang, realistik baho oling va keyingi qadamlarni rejalashtiring.</p></div>
+          <div class="ai-hero"><h2>✦ KAISER AI</h2><p>Bepul AI mashqlari. Kunlik kvota tugasa, keyingi kuni qayta ishlaydi; pullik xizmatga avtomatik o‘tmaydi.</p></div>
           <div class="ai-tabs" role="tablist" aria-label="AI yo‘nalishlari"><button class="ai-tab" type="button" data-ai="writing" role="tab" aria-selected="true">Writing</button><button class="ai-tab" type="button" data-ai="speaking" role="tab" aria-selected="false">Speaking</button><button class="ai-tab" type="button" data-ai="advisor" role="tab" aria-selected="false">Maslahatchi</button></div>
           <div id="aiNotice" class="ai-notice" role="status"></div>
           <form class="ai-form" id="aiForm">
@@ -151,10 +151,10 @@
               <label>Imtihon savoli<textarea id="aiTask" placeholder="Write the exam question here." maxlength="4000"></textarea></label>
             </div>
             <div id="aiWritingFields"><label>Yozma javob<textarea id="aiEssay" class="ai-essay" placeholder="Write your original answer in English..." maxlength="12000"></textarea></label><div id="aiWordCount" class="ai-word">0 so‘z</div>
-              <label id="aiImageLabel" hidden>Grafik yoki jadval rasmi (ixtiyoriy)<input id="aiImage" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
-            <div id="aiSpeakingFields" hidden><div class="ai-record"><button type="button" id="aiRecord">● Ovoz yozishni boshlash</button><div class="ai-small" id="aiRecordStatus">10 soniya – 3 daqiqa. Imtihon savoliga ingliz tilida javob bering.</div><audio controls id="aiAudio" hidden></audio><label>Yoki audio fayl yuklang<input id="aiAudioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"></label></div></div>
+              <label id="aiImageLabel" hidden>Grafik yoki jadval rasmi (ixtiyoriy)<input id="aiImage" type="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="secondary-btn" id="aiOffline">Matnni bepul tezkor tekshirish (AI emas)</button></div>
+            <div id="aiSpeakingFields" hidden><div class="ai-record"><button type="button" id="aiRecord">● Ovoz yozishni boshlash</button><div class="ai-small" id="aiRecordStatus">10 soniya – 3 daqiqa. Ovoz matnga aylantiriladi. Talaffuz va ravonlik uchun to‘liq band berilmaydi.</div><audio controls id="aiAudio" hidden></audio><label>Yoki audio fayl yuklang<input id="aiAudioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"></label></div></div>
             <div id="aiAdvisorFields" hidden><div class="ai-chat" id="aiChat" aria-live="polite"></div><div class="ai-chat-actions"><button id="aiClear" type="button">Suhbatni tozalash</button></div><label>Savolingiz<textarea id="aiQuestion" placeholder="Masalan: IELTS Writing 6.0 dan 7.0 ga qanday chiqaman?" maxlength="2000"></textarea></label></div>
-            <label class="ai-consent"><input type="checkbox" id="aiConsent"><span>Matn, rasm yoki audio OpenAI xizmatiga tahlil uchun yuborilishiga roziman. Shaxsiy ma’lumotlar va maxfiy kodlarni kiritmayman.</span></label>
+            <label class="ai-consent"><input type="checkbox" id="aiConsent"><span>Matn, rasm yoki audio Cloudflare xizmatiga tahlil uchun yuborilishiga roziman. Shaxsiy ma’lumotlar va maxfiy kodlarni kiritmayman.</span></label>
             <button type="submit" class="ai-submit" id="aiSubmit" disabled>Writing tahlil qilish</button>
             <div class="ai-small">Baholar AI tomonidan taxmin qilinadi. Bu rasmiy IELTS yoki BMB sertifikat natijasi emas.</div>
           </form>
@@ -284,7 +284,7 @@
     <script src="sat.js?v=3"></script>
     <script src="sat-official.js?v=1"></script>
     <script src="attempt.js?v=sat-3"></script>
-    <script src="kaiser-ai.js?v=1"></script>
+    <script src="kaiser-ai.js?v=free-2"></script>
   </body>
 </html>
 
