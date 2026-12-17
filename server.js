@@ -577,6 +577,18 @@ app.get('/api/leaderboard', requireUser, async (_req, res) => {
     WHERE NOT u.is_blocked GROUP BY u.telegram_id ORDER BY average_percent DESC NULLS LAST, tests DESC LIMIT 50`);
   res.json(rows);
 });
+const certSignature=id=>crypto.createHmac('sha256',SESSION_SECRET).update('practice-certificate:'+id).digest('hex');
+app.post('/api/practice-certificate/:id',requireUser,async(req,res)=>{
+ const id=req.params.id;if(!validId(id))return res.sendStatus(400);
+ const {rows}=await pool.query("SELECT a.id FROM test_attempts a WHERE a.id=$1 AND a.telegram_id=$2 AND a.status='completed'",[id,String(req.tgUser.id)]);
+ if(!rows.length)return res.sendStatus(404);
+ res.json({url:'/practice-verify.html?id='+id+'&sig='+certSignature(id)});
+});
+app.get('/api/practice-verify/:id',async(req,res)=>{
+ const id=req.params.id,sig=String(req.query.sig||'');if(!validId(id)||!(/^[a-f0-9]{64}$/.test(sig))||!crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(certSignature(id),'hex')))return res.sendStatus(404);
+ const {rows}=await pool.query("SELECT a.score,a.total,a.submitted_at,t.subject,t.title FROM test_attempts a JOIN tests t ON t.id=a.test_id WHERE a.id=$1 AND a.status='completed'",[id]);
+ if(!rows.length)return res.sendStatus(404);res.set('Cache-Control','no-store');res.json(rows[0]);
+});
 app.get('/api/history', requireUser, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT a.id,a.test_id,a.started_at,a.submitted_at,a.elapsed_seconds,a.score,a.total,a.percent,a.coins_earned,
