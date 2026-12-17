@@ -43,6 +43,12 @@ const pool = new Pool({
 
 pool.on('error', (error) => console.warn('PostgreSQL ulanishi uzildi:', error.code || 'unknown'));
 const app = express();
+app.disable('x-powered-by');
+app.use((_req,res,next) => {
+  res.set('X-Content-Type-Options','nosniff');
+  res.set('Referrer-Policy','strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({ limit: '22mb' }));
 app.use(express.urlencoded({ extended: false }));
 app.use('/admin', (_req, res, next) => {
@@ -760,6 +766,9 @@ if (TOKEN) {
       { parse_mode: 'HTML', protect_content: true },
     );
   });
+  bot.command(['privacy','security'], ctx => ctx.reply('KAISER maxfiylik va xavfsizlik siyosati. Ma’lumotlaringiz qanday ishlatilishi va huquqlaringiz haqida o‘qing.', {
+    reply_markup: new InlineKeyboard().url('Maxfiylik va xavfsizlik siyosati', new URL('/privacy.html', WEBAPP_URL).href)
+  }));
   bot.command('terms', (ctx) =>
     ctx.reply(
       'Coin faqat KAISER ichida test ochish uchun. Pulga aylantirilmaydi. Narx Stars hisobida ko‘rsatiladi. To‘lov tasdiqlangach coin beriladi. Xarid yoki pulni qaytarish haqida savol bo‘lsa /paysupport orqali yozing.',
@@ -784,7 +793,7 @@ if (TOKEN) {
     await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
   });
   bot.command('start', async (ctx) => {
-    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard()});
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href)});
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL)
       : undefined;
