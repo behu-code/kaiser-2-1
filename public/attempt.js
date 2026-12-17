@@ -109,6 +109,22 @@ async function renderPdf(x) {
       canvas.setAttribute('aria-label', i + '-sahifa');
       box.appendChild(canvas);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      // Visible account watermark discourages redistribution; not DRM.
+      const mark = canvas.getContext('2d');
+      mark.save();
+      mark.globalAlpha = 0.16;
+      mark.fillStyle = '#345078';
+      mark.font = Math.max(15, Math.round(canvas.width / 30)) + 'px sans-serif';
+      mark.textAlign = 'center';
+      const stamp = 'KAISER • ID ' + String(currentUser.telegram_id);
+      for (let y = canvas.height * 0.15; y < canvas.height; y += Math.max(100, canvas.height / 5)) {
+        mark.save();
+        mark.translate(canvas.width / 2, y);
+        mark.rotate(-Math.PI / 7);
+        mark.fillText(stamp, 0, 0);
+        mark.restore();
+      }
+      mark.restore();
       page.cleanup();
       if (exam !== x) return;
     }
@@ -339,3 +355,13 @@ document.addEventListener('visibilitychange', () => {
 init();
 
 
+
+/* Best-effort protection for exam material only; answer fields remain usable. */
+for (const event of ['contextmenu','copy','cut','dragstart','selectstart']) {
+  document.addEventListener(event, e => {
+    if (e.target instanceof Element && e.target.closest('#pdfPages')) e.preventDefault();
+  });
+}
+const contentProtectionStyle = document.createElement('style');
+contentProtectionStyle.textContent = '#pdfPages{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} @media print{#pdfPages{display:none!important}}';
+document.head.appendChild(contentProtectionStyle);
