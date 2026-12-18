@@ -1,3 +1,4 @@
+import {sendResult} from './help.js';
 import {randomUUID} from 'node:crypto';
 import {MOCKS,bank,correct,route,scale} from './sat-bank.js';
 const minutes=[32,32,35,35];
@@ -14,7 +15,7 @@ function advance(s){const qs=questions(s);let review=qs.map((q,i)=>({number:i+1,
  s.step++;s.answers={};if(s.step===2){s.phase='break';s.deadline=Date.now()+600000;}else{s.deadline=Date.now()+minutes[s.step]*60000}
 }
 function err(status,message){const e=new Error(message);e.httpCode=status;throw e}
-export function satRoutes({app,pool,requireUser}){
+export function satRoutes({app,pool,requireUser,getBot=()=>null}){
  app.get('/api/sat/mocks',requireUser,async(req,res)=>{let {rows}=await pool.query("SELECT id,mock_id,state->>'phase' phase FROM sat_attempts WHERE telegram_id=$1 AND state->>'phase'<>'done' ORDER BY updated_at DESC",[req.tgUser.id]);res.json(MOCKS.map(m=>({...m,resume:rows.find(x=>x.mock_id===m.id)?.id||null})))});
  app.get('/api/sat/history',requireUser,async(req,res)=>{let {rows}=await pool.query("SELECT id,mock_id,created_at,updated_at,state->'result' result FROM sat_attempts WHERE telegram_id=$1 AND state->>'phase'='done' ORDER BY updated_at DESC LIMIT 100",[req.tgUser.id]);res.json(rows.map(x=>({id:x.id,title:MOCKS.find(m=>m.id===x.mock_id)?.title||x.mock_id,created_at:x.updated_at,score:x.result.score,rw:x.result.rw,math:x.result.math,correct:x.result.correct,total:98})))});
  app.post('/api/sat/start',requireUser,async(req,res)=>{const id=req.body?.mockId;if(!MOCKS.some(x=>x.id===id))err(404,'Mock topilmadi');const c=await pool.connect();try{await c.query('BEGIN');await c.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE',[req.tgUser.id]);let {rows}=await c.query("SELECT * FROM sat_attempts WHERE telegram_id=$1 AND mock_id=$2 AND state->>'phase'<>'done' ORDER BY updated_at DESC LIMIT 1",[req.tgUser.id,id]);if(!rows.length){let s={bank:bank(id),step:0,phase:'active',deadline:Date.now()+minutes[0]*60000,answers:{},completed:[]};({rows}=await c.query('INSERT INTO sat_attempts(id,telegram_id,mock_id,state) VALUES($1,$2,$3,$4) RETURNING *',[randomUUID(),req.tgUser.id,id,JSON.stringify(s)]))}await c.query('COMMIT');res.json(view(rows[0]))}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}});
@@ -26,7 +27,12 @@ export function satRoutes({app,pool,requireUser}){
    if(Date.now()<s.deadline){s.answers=clean(questions(s),req.body?.answers);changed=true}
    if(action==='submit'||Date.now()>=s.deadline){advance(s);changed=true}
  }
- if(changed){({rows}=await c.query('UPDATE sat_attempts SET state=$1,updated_at=now() WHERE id=$2 RETURNING *',[JSON.stringify(s),row.id]));}await c.query('COMMIT');res.json(view(rows[0]))}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
+ if(changed){({rows}=await c.query('UPDATE sat_attempts SET state=$1,updated_at=now() WHERE id=$2 RETURNING *',[JSON.stringify(s),row.id]));}await c.query('COMMIT');
+ if(changed&&s.phase==='done'){
+   const r=s.result;
+   sendResult(getBot(),req.tgUser.id,'sat',row.id,'SAT · '+row.mock_id+'\n'+r.score+'/1600 · R&W '+r.rw+' · Math '+r.math+'\nTo‘g‘ri '+r.correct+'/98',true);
+ }
+ res.json(view(rows[0]))}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
  app.get('/api/sat/attempt/:id',requireUser,(req,res)=>change(req,res,'get'));
  app.put('/api/sat/attempt/:id',requireUser,(req,res)=>change(req,res,'draft'));
  app.post('/api/sat/attempt/:id/submit',requireUser,(req,res)=>change(req,res,'submit'));

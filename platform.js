@@ -1,3 +1,4 @@
+import {sendResult} from './help.js';
 import {liveStars,saleTotals} from './balance.js';
 import crypto from 'node:crypto';
 import { parseKey, validKey } from './exam.js';
@@ -244,6 +245,7 @@ export function platform({
     const score=review.filter(r=>r.correct).length;
     const band=ieltsBand(score,total,t.ielts_section,t.ielts_kind);
     const result=await one(pool,'INSERT INTO ielts_results(telegram_id,test_id,score,total,band,review) VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING id,score,total,band,review,created_at',[uid(req),t.id,score,total,band,JSON.stringify(review)]);
+    sendResult(getBot(),uid(req),'ielts',result.id,'IELTS · '+t.title+'\n'+score+'/'+total+(band==null?'':' · Taxminiy band '+band));
     res.json(ieltsSummary({...result,title:t.title,ielts_section:t.ielts_section,ielts_kind:t.ielts_kind}));
   });
   app.get('/api/ielts/history',requireUser,async(req,res)=>{
@@ -356,7 +358,13 @@ export function platform({
         [id],
       )
     ).rows;
-    res.json({ ...user, self: id === ADMIN_ID, history, ledger });
+    const other=(await pool.query(`SELECT * FROM (
+      SELECT 'IELTS · '||t.title title,r.created_at submitted_at,concat(r.score,'/',r.total,CASE WHEN r.band IS NULL THEN '' ELSE ' · Band '||r.band END) value
+      FROM ielts_results r JOIN tests t ON r.test_id=t.id WHERE r.telegram_id=$1
+      UNION ALL SELECT 'SAT · '||mock_id,updated_at,(state->'result'->>'score')||'/1600' FROM sat_attempts WHERE telegram_id=$1 AND state->>'phase'='done'
+      UNION ALL SELECT 'SAT · '||resource_id||' (o‘zi kiritgan)',completed_at,(rw+math)::text||'/1600' FROM sat_official_attempts WHERE telegram_id=$1 AND completed_at IS NOT NULL
+    ) results ORDER BY submitted_at DESC LIMIT 20`,[id])).rows;
+    res.json({ ...user, self: id === ADMIN_ID, history:history.concat(other).sort((a,b)=>b.submitted_at-a.submitted_at).slice(0,20), ledger });
   });
   app.patch('/api/admin/profiles/:id', async (req, res) => {
     const id = req.params.id,
@@ -545,7 +553,7 @@ export function platform({
         `SELECT p.id,p.telegram_id,p.stars,p.coins,p.status,p.refunded_at,p.created_at,u.first_name FROM star_payments p JOIN users u USING(telegram_id) ORDER BY p.id DESC LIMIT 100`,
       )
     ).rows;
-    const tickets = (await pool.query('SELECT * FROM payment_support WHERE NOT closed ORDER BY opened_at'))
+    const tickets = (await pool.query('SELECT s.*,u.username FROM payment_support s LEFT JOIN users u USING(telegram_id) WHERE NOT s.closed ORDER BY s.opened_at DESC'))
       .rows;
     const [totals,live] = await Promise.all([saleTotals(pool),liveStars(getBot())]);
     res.json({ live, enabled: await sales(pool), ready: botReady(), packages, payments, tickets, totals });

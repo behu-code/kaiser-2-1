@@ -1,3 +1,4 @@
+import {sendResult} from './help.js';
 import {randomUUID} from 'node:crypto';
 const source='https://satsuite.collegeboard.org/media/pdf/';
 export const OFFICIAL=Array.from({length:8},(_,i)=>{
@@ -19,7 +20,7 @@ function view(row){
  if(!resource)fail(404,'Rasmiy mashq topilmadi');
  return {id:row.id,resource,step:row.step,deadline:row.deadline,stage:STAGES[row.step]||null,completed:!!row.completed_at,created_at:row.created_at,completed_at:row.completed_at,rw:row.rw,math:row.math,score:row.completed_at?row.rw+row.math:null,score_source:'self-reported'};
 }
-export function officialSatRoutes({app,pool,requireUser}){
+export function officialSatRoutes({app,pool,requireUser,getBot=()=>null}){
  app.get('/api/sat/official',requireUser,async(req,res)=>{
   const {rows}=await pool.query('SELECT id,resource_id FROM sat_official_attempts WHERE telegram_id=$1 AND completed_at IS NULL ORDER BY updated_at DESC',[req.tgUser.id]);
   res.json({resources:OFFICIAL.map(x=>({...x,resume:rows.find(r=>r.resource_id===x.id)?.id||null})),bluebook:BLUEBOOK,source:OFFICIAL_SOURCE,stages:STAGES});
@@ -42,12 +43,15 @@ export function officialSatRoutes({app,pool,requireUser}){
     if(req.body?.step!==row.step)fail(409,'Bosqich o‘zgargan. Sahifani yangilang.');
     const n=nextStage(row.step);({rows}=await c.query('UPDATE sat_official_attempts SET step=$1,deadline=$2,updated_at=now() WHERE id=$3 RETURNING *',[n.step,n.deadline===null?null:new Date(n.deadline),row.id]));row=rows[0];
    }
-   if(action==='score'&&!row.completed_at){
+   const scored=action==='score'&&!row.completed_at;
+   if(scored){
     if(row.step!==STAGES.length)fail(409,'Avval mashqni yakunlang.');
     const rw=req.body?.rw,math=req.body?.math;if(!validSectionScore(rw)||!validSectionScore(math))fail(400,'Har bir ball 200–800 oralig‘ida, 10 ga karrali bo‘lishi kerak.');
     ({rows}=await c.query('UPDATE sat_official_attempts SET rw=$1,math=$2,completed_at=now(),updated_at=now() WHERE id=$3 RETURNING *',[rw,math,row.id]));row=rows[0];
    }
-   await c.query('COMMIT');res.json(view(row));
+   await c.query('COMMIT');
+   if(scored)sendResult(getBot(),req.tgUser.id,'paper',row.id,'SAT · '+row.resource_id+' · O‘zingiz kiritgan natija\n'+(row.rw+row.math)+'/1600 · R&W '+row.rw+' · Math '+row.math);
+   res.json(view(row));
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  }
  app.get('/api/sat/official/:id',requireUser,(req,res)=>handle(req,res,'get'));

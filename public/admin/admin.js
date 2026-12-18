@@ -79,7 +79,7 @@ function lines(items, empty = 'Hozircha yozuv yo‘q.') {
 function open(html) {
   $('err').textContent = '';
   $('detail').innerHTML = html;
-  modal.showModal();
+  if(!modal.open)modal.showModal();
   modal.scrollTop = 0;
 }
 function bind(form, send) {
@@ -118,7 +118,7 @@ $('signin').onsubmit = async (e) => {
     token = r.token;
     sessionStorage.setItem(key, token);
     $('code').value = '';
-    await navigate(new URLSearchParams(location.search).has('prizes')?'prizes':'home');
+    await startAdmin();
   } catch (error) {
     gate(error.message);
   }
@@ -129,6 +129,7 @@ const titles = {
   tests: 'Testlar',
   results: 'Natijalar',
   prizes: 'Sovrin so‘rovlari',
+  help:'KAISER Help',
   stars: 'Telegram Stars',
   ai: 'AI sozlamalari',
 };
@@ -144,12 +145,12 @@ async function navigate(next) {
   window.scrollTo(0, 0);
   try {
     const data = await api(
-      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', prizes:'prizes', ai: 'ai-settings' }[next],
+      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', help:'sales', prizes:'prizes', ai: 'ai-settings' }[next],
     );
     if (run !== generation) return;
     $('gate').hidden = true;
     $('layout').hidden = false;
-    ({ home, people, tests, results, stars, prizes, ai })[next](data);
+    ({ home, people, tests, results, stars, help, prizes, ai })[next](data);
   } catch (e) {
     if (run === generation) {
       box.textContent = e.message;
@@ -226,6 +227,7 @@ async function profile(id) {
   const u = await api('profiles/' + id);
   const request_id = crypto.randomUUID();
   open(`<h2>Profilni boshqarish</h2>${idline(u)}<p>Ro‘yxatdan o‘tgan kun · ${date(u.created_at)}<br>Balans · <b class="gold">${money(u.coins)} coin</b></p>
+ <button id="contactUser" class="primary">Xabar yuborish</button> ${telegramProfile(u)}
  <form id="profileForm">
  <label>Ilovada ko‘rinadigan ism<input name="alias" maxlength="50" placeholder="${esc(u.first_name)}" value="${esc(u.display_name)}"></label>
  <small>Bo‘sh qoldirsangiz, Telegramdagi ism ko‘rinadi.</small>
@@ -233,8 +235,9 @@ async function profile(id) {
  <label>Balansni o‘zgartirish sababi<input name="reason" maxlength="120" placeholder="Foydalanuvchiga ham ko‘rinadi"></label>
  ${u.self ? '' : '<label class="check"><input type="checkbox" name="blocked" ' + (u.is_blocked ? 'checked' : '') + '> Ilovaga kirishni bloklash</label>'}
  <button class="primary">Saqlash</button></form>
- <h3>So‘nggi natijalar</h3>${lines(u.history.map((h) => [h.title, date(h.submitted_at), '<b>' + Number(h.percent) + '%</b>']))}
+ <h3>So‘nggi natijalar</h3>${lines(u.history.map((h) => [h.title, date(h.submitted_at), '<b>' + (h.value?esc(h.value):Number(h.percent)+'%') + '</b>']))}
  <h3>Coin tarixi</h3>${lines(u.ledger.map((h) => [h.reason, date(h.created_at), '<b class="gold">' + (h.amount > 0 ? '+' : '') + h.amount + '</b>']))}`);
+  $('contactUser').onclick=()=>conversation(id);
   bind('profileForm', async (d) => {
     const quantity = Number(d.amount || 0);
     if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000) throw Error("Coin miqdori 0–100000 oralig‘ida butun son bo‘lishi kerak.");
@@ -455,25 +458,12 @@ function stars(d) {
  <section class="panel"><div class="tools"><div><span class="chip ${d.enabled ? '' : 'warn'}">${d.enabled ? 'Xaridlar faol' : 'Xaridlar o‘chiq'}</span><h3>${d.totals.orders} ta qaytarilmagan xarid · ${money(d.totals.stars)} ★</h3></div><button id="toggle" class="primary" ${!d.ready && !d.enabled ? 'disabled' : ''}>${d.enabled ? 'Xaridlarni o‘chirish' : 'Xaridlarni yoqish'}</button></div>
  <p>${d.ready ? 'Yoqilganda foydalanuvchilar haqiqiy Telegram Stars sarflaydi. Avval doimiy baza va zaxira nusxalarini sozlang.' : 'Avval Telegram botni ulang.'}</p>
  ${lines(d.packages.map((p) => [p.title, p.coins + ' coin', '<b class="gold">' + p.stars + ' ★</b>']))}</section>
- <h3>To‘lov bo‘yicha murojaatlar</h3><section class="panel">${lines(
-   d.tickets.map((t) => [
-     t.message,
-     date(t.opened_at),
-     ' <a href="tg://user?id=' +
-       t.telegram_id +
-       '">' +
-       t.telegram_id +
-       ' ↗</a> <button data-resolve="' +
-       t.telegram_id +
-       '">Yopish</button>',
-   ]),
-   'Ochiq murojaat yo‘q.',
- )}</section>
+ ${ticketList(d)}
  <h3>Oxirgi 100 ta buyurtma</h3>${table(
    ['Xarid', 'Profil', 'Stars', 'Coin', 'Holat', 'Sana', ''],
    d.payments.map((p) => [
      '#' + p.id,
-     idline(p),
+     idline(p)+contactButtons(p),
      p.stars,
      p.coins,
      p.refunded_at
@@ -525,6 +515,11 @@ function stars(d) {
       e.target.disabled = false;
     }
   };
+  bindSupport(d);
+}
+function bindSupport(d){
+  profileLinks();
+  box.querySelectorAll('[data-chat]').forEach(b=>b.onclick=()=>conversation(b.dataset.chat));
   box.querySelectorAll('[data-resolve]').forEach(
     (b) =>
       (b.onclick = async () => {
@@ -533,7 +528,7 @@ function stars(d) {
           await api('support/' + b.dataset.resolve, {
             opened_at: d.tickets.find((x) => x.telegram_id === b.dataset.resolve).opened_at,
           });
-          navigate('stars');
+          navigate(page);
         } catch (e) {
           toast(e.message);
         }
@@ -543,7 +538,7 @@ function stars(d) {
 $('return').onclick = () => {
   if (token) sessionStorage.setItem('kaiser_admin_return', token);
 };
-if (tg?.initData || token) navigate(new URLSearchParams(location.search).has('prizes')?'prizes':'home');
+if (tg?.initData || token) startAdmin();
 
 
 function ai(d) {
@@ -594,3 +589,55 @@ function prizes(d){
     catch(e){toast(e.message);b.disabled=false}
   })
 }
+
+async function startAdmin(){
+  const query=new URLSearchParams(location.search),id=query.get('help');
+  if(!/^[1-9]\d{0,17}$/.test(id||''))return navigate(query.has('prizes')?'prizes':'home');
+  await navigate('help');
+  if(!$('layout').hidden)await conversation(id);
+}
+function telegramProfile(u){
+  if(!/^[a-z0-9_]{4,32}$/i.test(u.username||''))return '';
+  return `<a href="https://t.me/${u.username}" target="_blank" rel="noopener">@${u.username} ↗</a>`
+}
+function contactButtons(u){
+  return `<div class="tools" style="flex-wrap:wrap">${telegramProfile(u)} ${profileButton(u.telegram_id)}
+    <button class="primary" data-chat="${u.telegram_id}">Javob yozish</button></div>`;
+}
+function ticketList(d){
+  return '<h3>Ochiq murojaatlar · '+d.tickets.length+'</h3><section class="panel">'+
+    (d.tickets.map(t=>`<article style="padding:14px 0;border-bottom:1px solid #344356;overflow-wrap:anywhere">
+    <b>ID ${t.telegram_id}</b><small>${date(t.opened_at)}</small><p>${esc(t.message)}</p>
+    ${contactButtons(t)}<button data-resolve="${t.telegram_id}">Yopish</button></article>`).join('')||'Ochiq murojaat yo‘q.')+'</section>'
+}
+function help(d){
+  box.innerHTML='<button id="refreshHelp">Yangilash</button>'+ticketList(d);
+  $('refreshHelp').onclick=()=>navigate('help');
+  bindSupport(d)
+}
+async function conversation(id){
+  try{
+    const d=await api('help/'+id);
+    const log=d.history.map(m=>`<div style="padding:10px;overflow-wrap:anywhere;white-space:pre-wrap"><small>${m.outgoing?'Admin':'Foydalanuvchi'} · ${date(m.created_at)}</small>${esc(m.body)}</div>`).join('');
+    open(`<h2>KAISER Help</h2><b>ID ${id}</b> ${telegramProfile(d.user||{})}
+      <div id="thread" style="max-height:36vh;overflow:auto">${log||esc(d.ticket?.message||'Yangi suhbat')}</div>
+      <form id="replyForm"><label>Bot nomidan xabar<textarea name="text" required rows="4" maxlength="3000"></textarea></label>
+      <button class="primary" type="submit">Telegramga yuborish</button>
+      <button type="button" id="reloadThread">Yangilash</button></form>`);
+    $('thread').scrollTop=$('thread').scrollHeight;
+    $('reloadThread').onclick=()=>conversation(id);
+    bind('replyForm',async data=>{
+      const r=await api('help/'+id,{text:data.text});
+      $('replyForm').reset();
+      toast(r.logged?'Telegramga yuborildi':'Yuborildi, tarixga saqlanmadi');
+      if(modal.open)await conversation(id);
+    })
+  }catch(e){toast(e.message)}
+}
+
+document.addEventListener('click',e=>{
+  const link=e.target.closest('a[href^="https://t.me/"]');
+  if(link&&tg?.initData&&tg.openTelegramLink){
+    try{tg.openTelegramLink(link.href);e.preventDefault()}catch{}
+  }
+});

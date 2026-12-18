@@ -731,3 +731,12 @@ async function loadPrizes(){
     }
   }catch(e){if(version===prizeLoad)root.textContent=e.message}
 }
+
+document.querySelectorAll('a[href="https://t.me/mansurov1c09"]').forEach(link=>{
+  link.addEventListener('click',event=>{
+    const app=window.Telegram?.WebApp;
+    if(app?.initData&&app.openTelegramLink){
+      try{app.openTelegramLink(link.href);event.preventDefault()}catch{}
+    }
+  });
+});

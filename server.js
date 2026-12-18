@@ -1,3 +1,4 @@
+import {helpRoutes,installHelp,registerHelp,receiveHelp,sendResult} from './help.js';
 import {registerBalance,liveStars} from './balance.js';
 import {installPrizes,prizeRoutes,resolveInbox,linkInbox} from './prizes.js';
 import {upgradeAi,aiRoutes} from './kaiser-ai.js';
@@ -521,7 +522,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     await client.query('BEGIN');
     await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE', [uid]);
     const q = await client.query(
-      `SELECT a.*,t.answer_key,t.title,t.duration_seconds,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
+      `SELECT a.*,t.answer_key,t.title,t.subject,t.duration_seconds,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
       WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3 FOR UPDATE OF a`,
       [attemptId, id, uid],
     );
@@ -595,6 +596,12 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
     );
     const user = await client.query('SELECT coins FROM users WHERE telegram_id=$1', [uid]);
     await client.query('COMMIT');
+    const k=kaiserScore(result.score,result.total);
+    sendResult(bot,uid,'ms',attemptId,[a.subject+' · '+a.title,
+      'To‘g‘ri '+result.score+'/'+result.total+' · Xato yoki bo‘sh '+(result.total-result.score),
+      k.score+' ball · '+k.level,
+      '+'+earned+' coin · '+Math.floor(elapsed/60)+' daqiqa '+elapsed%60+' soniya'
+    ].join('\n'),Number(k.score)>=46);
     res.json({
       ...result,
       percent: Number(percent.toFixed(2)),
@@ -766,10 +773,11 @@ platform({
   getBot: () => bot,
   packages: STAR_PACKAGES,
 });
+helpRoutes({app,pool,requireUser,requireAdmin,getBot:()=>bot});
 prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot:()=>bot});
 gamesRoutes({app,pool,requireUser});
-satRoutes({app,pool,requireUser});
-officialSatRoutes({app,pool,requireUser});
+satRoutes({app,pool,requireUser,getBot:()=>bot});
+officialSatRoutes({app,pool,requireUser,getBot:()=>bot});
 aiRoutes({app,pool,requireUser,requireAdmin});
 app.use((err, _req, res, _next) => {
   if (err.httpCode) return res.status(err.httpCode).json({ error: err.message });
@@ -782,6 +790,7 @@ app.use((err, _req, res, _next) => {
 await migrate();
 await upgrade(pool);
 await installPrizes(pool);
+await installHelp(pool);
 await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
@@ -837,6 +846,7 @@ if (TOKEN) {
   bot.on('message:refunded_payment', (ctx) => refund(pool, ctx.msg.refunded_payment));
   const admin = (ctx) => ctx.chat?.type === 'private' && ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
   registerBalance(bot,pool,admin);
+  registerHelp(bot,pool,ADMIN_ID,WEBAPP_URL,kaiserScore);
   void liveStars(bot).then(r=>console.log('Stars balance API',r?'available':'unavailable'));
   bot.command('admin', async (ctx) => {
     if (!admin(ctx)) return;
@@ -869,16 +879,12 @@ if (TOKEN) {
       return ctx.reply(
         'Xarid raqami va muammoni bir xabarda yuboring. Masalan /paysupport #23 coin kelmadi. Parol yoki kod yubormang.',
       );
-    await pool.query(
-      `INSERT INTO payment_support(telegram_id,message) VALUES($1,$2) ON CONFLICT(telegram_id) DO UPDATE SET message=left(payment_support.message,1200)||E'\\n'||excluded.message,opened_at=date_trunc('milliseconds',now()),closed=false`,
-      [ctx.from.id, ctx.match.slice(0, 1000)],
-    );
-    return ctx.reply('Murojaatingiz adminga yuborildi.');
+    return receiveHelp(ctx,pool,ADMIN_ID,WEBAPP_URL,ctx.match);
   });
   bot.callbackQuery('check_subscription', async ctx => {
     if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. Ikkala kanalga obuna bo‘ling.',show_alert:true});
     await ctx.answerCallbackQuery({text:'Obuna tasdiqlandi!'});
-    const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL) : undefined;
+    const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09') : undefined;
     await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
   });
   async function syncOpenMenu(chatId) {
@@ -918,9 +924,9 @@ if (TOKEN) {
       return ctx.reply('Bu akkaunt sovrin xabarnomalari uchun tasdiqlanmadi.');
     }
     if (ctx.chat.type === 'private') void syncOpenMenu(ctx.chat.id);
-    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href)});
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href).row().url('KAISER Help','https://t.me/mansurov1c09')});
     const kb = WEBAPP_URL.startsWith('https://')
-      ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL)
+      ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09')
       : undefined;
     await ctx.reply(
       admin(ctx)

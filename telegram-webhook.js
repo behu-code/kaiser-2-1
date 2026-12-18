@@ -47,6 +47,6 @@ export async function connectWebhook({ app, bot, webUrl, username, sessionSecret
   await bot.api.setWebhook(url.href, {
     secret_token: secretToken,
     max_connections: 1,
-    allowed_updates: ['message', 'pre_checkout_query'],
+    allowed_updates: ['message', 'pre_checkout_query','callback_query'],
   });
 }
