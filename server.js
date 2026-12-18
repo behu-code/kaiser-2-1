@@ -808,18 +808,24 @@ if (TOKEN) {
     if (!WEBAPP_URL.startsWith('https://')) return;
     const scope = chatId == null ? {} : { chat_id: chatId };
     const menu_button = { type: 'web_app', text: 'Open', web_app: { url: WEBAPP_URL } };
-    const matches = button => button.type === 'web_app' && button.text === 'Open' && button.web_app.url === WEBAPP_URL;
+    const matches = button => button.type === 'web_app' && button.text === 'Open' && new URL(button.web_app.url).href === new URL(WEBAPP_URL).href;
     try {
-      const old = await bot.api.getChatMenuButton(scope);
+      const old = await bot.api.raw.getChatMenuButton(scope);
       if (matches(old)) {
         if (chatId == null) console.log('Open menu already verified');
         return;
       }
-      await bot.api.setChatMenuButton({ ...scope, menu_button });
-      if (!matches(await bot.api.getChatMenuButton(scope))) throw new Error('Menu mismatch');
+      await bot.api.raw.setChatMenuButton({ ...scope, menu_button });
+      for (const delay of [500, 2000, 5000]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        const current = await bot.api.raw.getChatMenuButton(scope);
+        if (matches(current)) break;
+        if (chatId == null) console.warn('Open menu returned', current.type, current.text === 'Open', current.web_app?.url?.startsWith(WEBAPP_URL));
+        if (delay === 5000) throw new Error('Menu mismatch');
+      }
       if (chatId == null) console.log('Open menu updated and verified');
     } catch (err) {
-      console.warn('Open menu sync failed', err.error_code || 'verification');
+      console.warn('Open menu sync failed', err.error_code || err.name, err.stack?.split('\n')[1]?.match(/server\.js:\d+/)?.[0]);
     }
   }
   bot.command('start', async (ctx) => {
