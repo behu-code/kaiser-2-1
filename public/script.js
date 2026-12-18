@@ -190,7 +190,7 @@ function renderSubjects() {
   const catalog = subjects.list(testsCache);
   const grid = $('subjectGrid');
   if (selectedSubject && !catalog.some(item => item.key === selectedSubject)) selectedSubject = null;
-  $('subjectTotal').textContent = (testsCache.length+msArchive().length+satMockCount+satOfficialCount) + ' ta test';
+  $('subjectTotal').textContent = (testsCache.length+satMockCount+satOfficialCount) + ' ta test';
   grid.replaceChildren();
   for (const item of catalog) {
     const b = document.createElement('button');
@@ -207,7 +207,7 @@ function renderSubjects() {
     const name = document.createElement('strong');
     name.textContent = item.name;
     const count = document.createElement('small');
-    count.textContent = (item.count + msArchive().filter(r=>subjects.key(r[0])===item.key).length + (item.key===subjects.key('SAT')?satMockCount+satOfficialCount:0)) + ' ta test';
+    count.textContent = (item.count + (item.key===subjects.key('SAT')?satMockCount+satOfficialCount:0)) + ' ta test';
     copy.append(name,count);
     const arrow = document.createElement('span');
     arrow.className = 'subject-arrow';
@@ -271,12 +271,8 @@ function renderTests() {
           (filter === 'resumable' ? t.resumable : filter === 'free' ? t.coin_price === 0 : t.coin_price > 0)),
     )
     .sort((a, b) => Number(b.resumable) - Number(a.resumable));
-  const archive=msArchive().filter(r=>subjects.key(r[0])===selectedSubject);
-  const visible=archive.filter(r=>['all','free'].includes(filter)&&[r[0],r[1],r[4]||'MS mini-mock','milliy sertifikat norasmiy'].join(' ').toLowerCase().includes(query));
-  msCards(box,visible);
-  $('totalTests').textContent = (selectedSubject===subjects.key('SAT')?satMockCount+' ta adaptiv mock · '+satOfficialCount+' ta rasmiy mashq'+(subjectTests.length?' · '+subjectTests.length+' ta PDF':''):(tests.length+visible.length) + ' / ' + (subjectTests.length+archive.length) + ' ta test');
+  $('totalTests').textContent = (selectedSubject===subjects.key('SAT')?satMockCount+' ta adaptiv mock · '+satOfficialCount+' ta rasmiy mashq'+(subjectTests.length?' · '+subjectTests.length+' ta PDF':''):tests.length + ' / ' + subjectTests.length + ' ta test');
   if (!tests.length) {
-    if(visible.length)return;
     if(selectedSubject===subjects.key('SAT'))return;
     box.innerHTML =
       '<div class="empty">' +
@@ -661,156 +657,3 @@ $('bonus').onclick = $('resultRewards').onclick = loadRewards;
 
 
 
-
-function msArchive() {
-  const physics='https://www.scribd.com/document/951926531/fizika-milliy-sertifikat';
-  const chemistry='https://www.scribd.com/document/943288430/Milliy-Sertifikat-Kitobcha-Kimyosvs';
-  const biology='https://www.scribd.com/document/';
-  return [
-    ['Fizika','13.05.2025 · II smena',physics,[
-      ['Atmosfera bosimi 100 kPa. Chuchuk suv sathidan 40 m pastda absolut bosim necha kPa? g = 10 m/s².','500','400','140','100','100 + 1000 × 10 × 40 / 1000 = 500 kPa.'],
-      ['30° qiyalikda 2,5 kg yuk sirpanmay turibdi. g = 10 m/s² bo‘lsa, ishqalanish kuchi necha N?','12,5','25','5','0','Muvozanatda F = mg sin 30° = 12,5 N.'],
-      ['5 kg yuk 1,6 kN/m bikrlikdagi prujinani necha cm uzaytiradi? g = 10 m/s².','3,125','6,25','0,3125','31,25','x = 50/1600 m = 3,125 cm.']
-    ]],
-    ['Fizika','13.05.2025 · I smena',physics,[
-      ['x(t) = A cos(ωt). Oniy tezlikni belgilang.','−Aω sin(ωt)','Aω sin(ωt)','A cos(ωt)','−Aω² cos(ωt)','Tezlik koordinataning vaqt bo‘yicha hosilasi.'],
-      ['Bir xil boshlang‘ich tezlikda sirpanish ishqalanishi koeffitsiyenti 4 baravar bo‘ldi. Gorizontal yo‘ldagi tormoz masofasi qanday o‘zgaradi?','4 marta qisqaradi','4 marta uzayadi','2 marta qisqaradi','O‘zgarmaydi','s = v²/(2μg).'],
-      ['x(t) = −10 + 12t − 2t² (SI). t = 0 dan ilk to‘xtashgacha yo‘l necha metr?','18','8','12','36','v = 12 − 4t. Uch sekundda x koordinatasi −10 dan 8 ga yetadi.'],
-      ['Bor modelida vodorod elektroni 4 baravar katta radiusli orbitaga o‘tdi. Yangi tezlik qancha?','v/2','v/4','2v','4v','v² radiusga teskari proporsional.']
-    ]],
-    ['Fizika','22.02.2025',physics,[
-      ['Nolga teng bo‘lmagan normal va tangensial tezlanishlar uchun to‘liq tezlanish moduli qanday?','Har ikkala moduldan katta','Kichigiga teng','Kattasiga teng','Ikkalasidan kichik','O‘zaro tik vektorlar uchun a² = aₙ² + aₜ².'],
-      ['G‘arbga 5/13 m/s va shimolga 12/13 m/s bilan ketayotgan jismlarning nisbiy tezligi necha m/s?','1','7/13','17/13','13','√(5² + 12²) / 13 = 1.']
-    ]],
-    ['Fizika','12.10.2024',physics,[
-      ['18 km yo‘lni 30 m/s tezlikda o‘tish uchun necha daqiqa kerak?','10','6','60','600','18000 / 30 = 600 sekund.'],
-      ['Avtobus 70 km/soat o‘rniga yo‘lning oxirini 50 km/soatda o‘tib, 10 daqiqa kechikdi. Sekin yurish necha daqiqa davom etdi?','35','25','20','50','t − 50t/70 = 10.'],
-      ['Bir jinsli prujina yuk ostida x ga cho‘ziladi. Uzunligining 2/3 qismi alohida olinib, unga o‘sha yuk osilsa, cho‘zilish qancha?','2x/3','3x/2','x/3','x','O‘zgarmas kuchda uzayish prujina uzunligiga mutanosib.']
-    ]],
-    ['Kimyo','28.12.2025 · I smena','https://www.scribd.com/document/1001305526/28-DeKABR-1-SMENA-Original-Savollar',[
-      ['Yopiq idishda 3O₂ → 2O₃ jarayoni ketdi. Qaysi kattalik kamayadi?','Molekulalar soni','Atomlar soni','Umumiy massa','Kislorod yadrolari soni','Olti atom saqlanadi, uch molekula o‘rniga ikkita hosil bo‘ladi.'],
-      ['Fe₃(PO₄)₂·8H₂O ning molyar massasini g/mol da hisoblang. Fe = 56, P = 31.','502','358','484','520','3 × 56 + 2 × 95 + 8 × 18 = 502.'],
-      ['25 °C da 0,6 L 0,2 M HCl ga 0,5 M KOH qo‘shildi. pH 13 bo‘lishi uchun necha mL ishqor kerak? Hajmlar qo‘shiladi.','450','240','360','600','(0,5V − 0,12)/(0,6 + V) = 0,1. V = 0,45 L.'],
-      ['Qaysi molekulaning doimiy dipol momenti nolga teng emas?','ClF','SF₆','CS₂','CCl₄','ClF da bog‘ dipolini muvozanatlovchi ikkinchi bog‘ yo‘q.']
-    ]],
-    ['Kimyo','15.03.2025 · II smena',chemistry,[
-      ['K₂SiO₃ ning suvdagi gidrolizini qaysi qo‘shimcha susaytiradi?','NaOH','HCl','HNO₃','HBr','OH⁻ ortishi gidroliz muvozanatini chapga siljitadi.'],
-      ['KNO₃ qizdirilganda KNO₂ hosil bo‘ldi. Azot oksidlanish darajasi necha birlik pasaydi?','2','1','3','5','+5 dan +3 ga tushadi.'],
-      ['Nisbiy molekulyar massasi 6720 bo‘lgan polipropilenda takroriy bo‘g‘inlar soni qancha?','160','120','240','320','C₃H₆ bo‘g‘ini uchun 6720 / 42 = 160.'],
-      ['Biuret sinovi qaysi bog‘lar mavjudligini ko‘rsatadi?','Peptid','Glikozid','Ion','Metall','Ishqoriy muhitda peptid guruhlari Cu²⁺ bilan binafsha kompleks beradi.']
-    ]],
-    ['Kimyo','28.01.2024',chemistry,[
-      ['X₂H₆ dan 0,2 mol olinganda massa 12,4 g chiqdi. XH₄ ning 0,3 moli necha gramm?','9,6','6,4','12,8','3,2','2Ar(X) + 6 = 62. Ar(X) = 28. 0,3 × 32 = 9,6.'],
-      ['100 g 18% li osh tuzi eritmasini 0,9% gacha suyultirishga necha gramm suv ketadi?','1900','2000','900','1800','18 / 0,009 − 100 = 1900.'],
-      ['0,6 mol C₄Hₓ da 18Nₐ ta proton bor. To‘liq yonishga necha mol O₂ kerak?','3,3','3,6','2,4','5,5','24 + x = 30. C₄H₆ ning bir moliga 5,5 mol O₂ sarflanadi.']
-    ]],
-    ['Biologiya','29.03.2026 · I smena',biology+'1020376399/2026-Yil-29-Mart-1-Smena-Orginal-Savollari',[
-      ['5000 ta sichqonda A, b va C allellari chastotalari mos ravishda 0,7, 0,4 va 0,5. Mustaqil lokuslar va Hardi–Vaynberg muvozanatida Aabbcc genotipining kutilgan soni qancha?','84','168','42','210','5000 × 2 × 0,7 × 0,3 × 0,4² × 0,5² = 84.']
-    ]],
-    ['Biologiya','28.03.2026 · II smena',biology+'1032747196/2026-YIL-28-MART-2-SMENA-ORGINAL-SAVOLLARI',[
-      ['Ikkita ikki zanjirli DNKda jami 2200 vodorod bog‘idan 1452 tasi G–C juftlariga tegishli. Ikkala molekulada jami nechta adenin bor?','374','748','484','242','A–T juftlari soni (2200 − 1452)/2 = 374.']
-    ]],
-    ['Biologiya','29.11.2025 · II smena',biology+'1018169102/29-11-2025-Sertifikat-Savol-%D0%B0%D0%BD%D0%BD%D0%BE%D1%82%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD',[
-      ['Teng uzunlikdagi uchta ikki zanjirli DNKda mos ravishda T = 15%, C = 20%, A = 10%. Jami 110 ta A bo‘lsa, vodorod bog‘lari jami nechta?','790','690','810','900','Har bir DNKda 110 / (0,15 + 0,30 + 0,10) = 200 nukleotid. 110 × 2 + 190 × 3 = 790.'],
-      ['3240 g glyukoza parchalandi. Aerob bosqichdagi ATF glikolizdagidan 9 baravar ko‘p. Maktab modelida glikoliz 2 ATF, aerob bosqich 36 ATF va 1160 kJ issiqlik beradi (1 mol uchun). Aerob issiqlik jami necha kJ?','10440','20880','5220','9360','18 × 2 × 9 / 36 = 9 mol to‘liq parchalangan. 9 × 1160 = 10440.']
-    ]],
-    ['Ona tili va adabiyot','26.04.2026 · II smena','https://t.me/s/samgin_qurbonov/5935',[
-      'Butun faoliyatini bir ish joyida o‘tkazish va ish joyini tez-tez almashtirishning afzalliklarini solishtiring. Siz qaysi yo‘lni ma’qul ko‘rasiz? Misollar bilan asoslang.'
-    ],'Esse'],
-    ['Ona tili va adabiyot','25.04.2026 · II smena','https://t.me/s/ona_tili_va_adabiyot_bmba?before=6611',[
-      'Davlat mablag‘ini tarixiy merosni asrashga yoki dolzarb ijtimoiy va iqtisodiy masalalarga yo‘naltirish kerakmi? Har ikki qarashni tahlil qilib, o‘z fikringizni dalillang.'
-    ],'Esse'],
-    ['Ingliz tili','26.08.2026','https://t.me/s/MultiLevelRecord?before=43031',[
-      'What is your home like?','How do you usually unwind?','Compare working out in a gym with exercising outdoors.','Talk about an occasion when you felt particularly happy.','Should schools encourage students to join after-school activities? Discuss both sides.'
-    ],'Multilevel Speaking'],
-    ['Ingliz tili','02.06.2026','https://t.me/s/MultiLevelRecord?before=40622',[
-      'What does your room look like?','Describe a typical meal in your country.','Compare buying groceries at a supermarket and at an open-air market.','What benefits do small shops offer?','Do you enjoy shopping in large stores? Why?','Describe something you did successfully.','What are the arguments for and against encouraging extracurricular activities at school?'
-    ],'Multilevel Speaking']
-  ];
-}
-function msCards(box, rows) {
-  for (const row of rows) {
-    const [subject,date,url,qs,kind] = row;
-    const card = document.createElement('article');
-    card.className = 'test-card';
-    card.innerHTML = '<span class="subject-tag">Norasmiy · qayta tiklangan</span><h4>'+date+'</h4><p>'+(kind || 'MS mini-mock')+' · '+qs.length+' ta topshiriq · Bepul</p><p>Tanlangan savollar moslashtirilgan. BBA tasdiqlamagan.</p><a target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline" href="'+url+'">Manba ↗</a><button class="primary-btn full" style="margin-top:12px">Boshlash</button>';
-    card.querySelector('button').onclick=()=>msRun(row);
-    box.append(card);
-  }
-}
-function msRun([subject,date,url,qs,kind]) {
-  const essay=kind==='Esse', speaking=kind==='Multilevel Speaking';
-  const d=document.createElement('dialog');
-  d.style.cssText='margin:auto;width:min(94vw,620px);max-height:90dvh;border:0;border-radius:20px;padding:0 18px 20px;background:#f6f9ff;color:#132541;line-height:1.5;overflow:auto';
-  function add(tag,txt,parent=d){
-    const node=document.createElement(tag);node.textContent=txt;parent.append(node);return node;
-  }
-  const top=add('div','');
-  top.style.cssText='position:sticky;top:0;background:#f6f9ff;display:flex;justify-content:space-between;align-items:center;padding:14px 0;z-index:1';
-  const timer=add('strong','',top), close=add('button','Yopish',top);
-  close.style.cssText='background:#e2ebfb;color:#163663;border:none;border-radius:10px;padding:10px';
-  add('h3',subject+' · '+date);
-  add('small','Norasmiy · '+(kind||'MS mini-mock')+' · Mashq uchun coin va sertifikat berilmaydi.');
-  const result=add('h3','');
-  const items=qs.map((q,i)=>{
-    const block=add('section','');
-    block.style.cssText='padding:16px;margin:12px 0;background:white;border-radius:14px;border:1px solid #dce6f4';
-    add('strong',(i+1)+'. '+(kind?q:q[0]),block);
-    if(essay){
-      const field=add('textarea','',block);
-      field.placeholder='Esseni shu yerga yozing…';
-      field.style.cssText='width:100%;box-sizing:border-box;margin:12px 0;min-height:35vh;padding:10px;color:#132541;background:white;font-size:16px';
-      const words=add('small','0 so‘z',block);
-      field.oninput=()=>words.textContent=(field.value.match(/\S+/g)||[]).length+' so‘z';
-      return {block,field};
-    }
-    if(speaking){
-      const b=add('button','Javob berdim',block);
-      b.className='primary-btn full';b.style.marginTop='12px';
-      b.onclick=()=>{b.dataset.done=b.dataset.done?'':'1';b.textContent=b.dataset.done?'✓ Javob berildi':'Javob berdim';};
-      return {block,b};
-    }
-    const options=q.slice(1,5);
-    for(let n=3;n>0;n--){const j=Math.floor(Math.random()*(n+1));[options[n],options[j]]=[options[j],options[n]];}
-    const inputs=options.map(value=>{
-      const label=add('label','',block);
-      label.style.cssText='display:flex;gap:10px;align-items:center;padding:10px 4px;cursor:pointer';
-      const radio=add('input','',label);radio.type='radio';radio.name='ms'+i;radio.value=value;radio.style.cssText='width:18px;height:18px;flex-shrink:0';
-      add('span',value,label);return radio;
-    });
-    return {block,inputs};
-  });
-  const end=add('button',kind?'Mashqni yakunlash':'Javoblarni tekshirish');
-  end.className='primary-btn full';
-  let done=false,handle;
-  function finish(expired){
-    if(done)return;
-    done=true;clearInterval(handle);end.hidden=true;end.style.display='none';
-    timer.textContent=expired?'Vaqt tugadi':'Yakunlandi';
-    if(kind){
-      result.textContent=essay?'Esse tahlili':items.filter(x=>x.b.dataset.done).length+' / '+qs.length+' ta javob belgilandi';
-      if(essay)items[0].field.readOnly=true;else items.forEach(x=>x.b.disabled=true);
-      const review=document.createElement('p');review.textContent=essay?'Har ikki fikrga dalil keltirdingizmi? Pozitsiyangiz va xulosangiz mosmi? Imlo va tinish belgilarini tekshiring. Yopishdan oldin matnni nusxalang.':'Javoblaringizni baholang. Fikringizga sabab va misol keltirdingizmi? Ravon gapirdingizmi? Talaffuzingiz tushunarlimi? Ovoz yozilmadi.';
-      result.after(review);
-    }else{
-      let score=0;
-      items.forEach(({block,inputs},i)=>{
-        const q=qs[i],ok=inputs.some(r=>r.checked&&r.value===q[1]);
-        inputs.forEach(r=>r.disabled=true);if(ok)score++;
-        const note=add('p',(ok?'✓ ':'To‘g‘ri javob — ')+q[1]+' · '+q[5],block);
-        note.style.color=ok?'#087048':'#96351d';
-      });
-      result.textContent=score+' / '+items.length+' to‘g‘ri · '+Math.round(score*100/items.length)+'%';
-    }
-    const retry=add('button','Qayta ishlash');retry.className='primary-btn full';retry.onclick=()=>{d.close();msRun([subject,date,url,qs,kind]);};
-    d.scrollTop=0;
-  }
-  end.onclick=()=>finish(false);
-  function leave(){if(done||confirm('Mashq yopilsa, javoblar saqlanmaydi. Chiqasizmi?'))d.close();}
-  d.oncancel=e=>{e.preventDefault();leave();};close.onclick=leave;
-  d.onclose=()=>{clearInterval(handle);d.remove();};
-  document.body.append(d);d.showModal();
-  const limit=Date.now()+(essay?40:speaking?10:qs.length*3)*60000;
-  function tick(){const left=Math.max(0,Math.ceil((limit-Date.now())/1000));timer.textContent=fmtTime(left);if(!left)finish(true);}
-  handle=setInterval(tick,1000);tick();
-}
