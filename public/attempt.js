@@ -5,7 +5,7 @@ function localKey(x) {
 }
 function stash(x) {
   try {
-    localStorage.setItem(localKey(x), JSON.stringify({ answers: x.answers, version: x.version }));
+    localStorage.setItem(localKey(x), JSON.stringify({ ms_work: x.ms_work, answers: x.answers, version: x.version }));
   } catch {}
 }
 function forget(x) {
@@ -43,9 +43,11 @@ async function startTest(t) {
       const local = JSON.parse(localStorage.getItem(localKey(x)));
       if (local && local.version === x.version) {
         x.answers = local.answers;
+        if (x.ms_split && local.ms_work) x.ms_work=local.ms_work;
         x.dirty = true;
       } else forget(x);
     } catch {}
+    x.writtenPhase = x.ms_split && state.remaining_ms <= 4800000;
     $('examTitle').textContent = t.title;
     formulaBtn.hidden=subjects.key(t.subject)!==subjects.key('Matematika');
     $('answerSheet').hidden = true;
@@ -72,7 +74,14 @@ async function startTest(t) {
 function tick(x) {
   if (x !== exam || x.busy) return;
   const left = Math.max(0, Math.ceil((x.end - Date.now()) / 1000));
-  $('examTimer').textContent = fmtTime(left) + ' qoldi';
+  if (x.ms_split && !x.writtenPhase && left <= 4800) {
+    x.writtenPhase=true;
+    buildAnswerSheet(x);
+    $('answerSheet').scrollTop=0;
+    toast('Test vaqti tugadi. 41–43-masalalar uchun 80 daqiqa.');
+  }
+  const first = x.ms_split && !x.writtenPhase;
+  $('examTimer').textContent = (x.ms_split ? first?'1–40 · ':'41–43 · ':'') + fmtTime(first?left-4800:left) + ' qoldi';
   if (!left && !x.expired) {
     x.expired = true;
     submitExam(true);
@@ -160,14 +169,14 @@ function changed(x) {
   stash(x);
   $('saveState').textContent = 'Saqlanmoqda…';
   clearTimeout(x.delay);
-  x.delay = setTimeout(() => saveDraft(x), 350);
+  x.delay = setTimeout(() => saveDraft(x), x.ms_split && (x.end-Date.now()-(x.writtenPhase?0:4800000))<5000 ? 0 : 350);
 }
 function saveDraft(x) {
   if (x.pending) return x.pending;
   if (!x.dirty || x.busy || x.conflict || x !== exam || Date.now() >= x.end) return Promise.resolve();
   clearTimeout(x.delay);
   x.dirty = false;
-  const body = JSON.stringify({ answers: x.answers, version: x.version, attempt_id: x.attempt_id });
+  const body = JSON.stringify({ ms_work: x.ms_work, answers: x.answers, version: x.version, attempt_id: x.attempt_id });
   x.pending = api(`/api/tests/${x.test.id}/draft`, {
     method: 'PUT',
     body,
@@ -206,19 +215,35 @@ function saveDraft(x) {
 function buildAnswerSheet(x) {
   const box = $('answerRows');
   box.replaceChildren();
+  if(x.ms_split) {
+    const notice=document.createElement('p');
+    notice.textContent=x.writtenPhase?'41–43 · Yozma masalalar · 80 daqiqa. Yechim saqlanadi. Faqat yakuniy javob kalit bilan tekshiriladi.':'1–40 · 100 daqiqa. Vaqt tugagach, javoblar yopiladi va 3 ta yozma masala uchun 80 daqiqa boshlanadi.';
+    box.appendChild(notice);
+  }
   let last = '';
   for (const { n, kind, parts, letters } of x.questions) {
+    if (x.ms_split && (n>40)!==x.writtenPhase) continue;
     if (kind !== last) {
       last = kind;
       const h = document.createElement('div');
       h.className = 'answer-section';
-      h.textContent = { single: 'Bitta javob', multi: 'Bir nechta javob', matching:'Moslashtirish (A–F)', written: 'Yozma javob' }[kind];
+      h.textContent = { single: 'Bitta javob', multi: 'Bir nechta javob', matching:'Moslashtirish (A–F)', written: x.writtenPhase?'Masala · yakuniy javob':'Yozma javob' }[kind];
       box.appendChild(h);
     }
     const row = document.createElement('div');
     row.className = 'answer-row';
     row.innerHTML = '<span>' + Number(n) + '</span>';
     box.appendChild(row);
+    if (x.writtenPhase) {
+      const work=document.createElement('textarea');
+      work.maxLength=5000;
+      work.placeholder=n+'-masala yechimini shu yerga yozing';
+      work.setAttribute('aria-label',work.placeholder);
+      work.style.cssText='width:100%;min-height:135px;padding:12px;border:1px solid #8797b5;border-radius:10px;box-sizing:border-box;font-size:16px;background:white;color:#132541';
+      work.value=x.ms_work[n] || '';
+      work.oninput=()=>{x.ms_work[n]=work.value;changed(x);};
+      box.insertBefore(work,row);
+    }
     if (kind === 'written') {
       for (let i = 0; i < parts; i++) {
         const input = document.createElement('input');
@@ -289,7 +314,7 @@ async function submitExam(auto = false) {
   if (
     !auto &&
     !x.expired &&
-    !confirm((missing ? missing + ' ta savolga to‘liq javob berilmagan. ' : '') + 'Testni yakunlaysizmi?')
+    !confirm((x.ms_split && !x.writtenPhase ? '41–43-masalalar hali ochilmadi. Hozir yakunlasangiz, ularga javob bera olmaysiz. ' : '') + (missing ? missing + ' ta savolga to‘liq javob berilmagan. ' : '') + 'Testni yakunlaysizmi?')
   )
     return;
   x.busy = true;
@@ -300,7 +325,7 @@ async function submitExam(auto = false) {
   $('finishExam').disabled = true;
   await x.pending;
   try {
-    const body = JSON.stringify({ attempt_id: x.attempt_id, version: x.version, answers: x.answers });
+    const body = JSON.stringify({ attempt_id: x.attempt_id, version: x.version, ms_work: x.ms_work, answers: x.answers });
     const r = await api(`/api/tests/${x.test.id}/submit`, {
       method: 'POST',
       body,
