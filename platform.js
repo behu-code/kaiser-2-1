@@ -330,7 +330,7 @@ export function platform({
   app.get('/api/admin/profiles', async (req, res) => {
     const page = Math.max(0, Math.min(1000000, parseInt(req.query.page) || 0));
     const data = await pool.query(
-      `SELECT telegram_id,first_name,last_name,username,display_name,is_blocked,coins,created_at,last_seen_at,count(*) OVER() total,
+      `SELECT telegram_id,first_name,last_name,username,display_name,is_blocked,coins,created_at,last_seen_at,app_opened_at,count(*) OVER() total,
  (SELECT count(*) FROM test_attempts a WHERE a.telegram_id=u.telegram_id AND a.status='completed') attempts
  FROM users u WHERE strpos(lower(concat_ws(' ',telegram_id,display_name,first_name,last_name,username)),lower($1))>0 AND ($2::boolean=false OR is_blocked)
  ORDER BY created_at DESC,telegram_id LIMIT 25 OFFSET $3`,
@@ -342,7 +342,7 @@ export function platform({
     const id = req.params.id;
     const user = await one(
       pool,
-      'SELECT telegram_id,first_name,last_name,username,display_name,is_blocked,coins,created_at,last_seen_at FROM users WHERE telegram_id=$1',
+      'SELECT telegram_id,first_name,last_name,username,display_name,is_blocked,coins,created_at,last_seen_at,app_opened_at,inactivity_sent,reminders_on FROM users WHERE telegram_id=$1',
       [id],
     );
     if (!user) fail(404, 'Profil topilmadi.');

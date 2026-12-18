@@ -155,6 +155,7 @@ window.onTelegramAuth = async (user) => {
 async function enterApp() {
   $('login').hidden = true;
   $('app').hidden = false;
+  window.startKaiserActivity?.();
   const name = currentUser.first_name || 'Student';
   $('welcomeName').textContent = name;
   $('avatarText');

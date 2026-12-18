@@ -1,3 +1,4 @@
+import {installActivity,activityRoutes,registerActivity,scheduleActivity} from './activity.js';
 import {helpRoutes,installHelp,registerHelp,receiveHelp,sendResult} from './help.js';
 import {registerBalance,liveStars} from './balance.js';
 import {installPrizes,prizeRoutes,resolveInbox,linkInbox} from './prizes.js';
@@ -257,10 +258,13 @@ function subscriptionKeyboard() {
     .text('✅ Obunani tekshirish','check_subscription');
 }
 
-async function requireUser(req, res, next) {
+function activityAuth(req) {
   const initUser = verifyTelegramInitData(req.get('x-telegram-init-data') || '');
   const sessionUser = verifySession((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
-  const tgUser = initUser || sessionUser;
+  return initUser || sessionUser;
+}
+async function requireUser(req, res, next) {
+  const tgUser = activityAuth(req);
   if (!tgUser?.id) return res.status(401).json({ error: 'Telegram orqali botning Open tugmasidan kiring.' });
   try {
     if (!(await hasRequiredSubscription(tgUser.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'});
@@ -773,6 +777,7 @@ platform({
   getBot: () => bot,
   packages: STAR_PACKAGES,
 });
+activityRoutes({app,pool,auth:activityAuth,requireUser,requireAdmin});
 helpRoutes({app,pool,requireUser,requireAdmin,getBot:()=>bot});
 prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot:()=>bot});
 gamesRoutes({app,pool,requireUser});
@@ -791,6 +796,7 @@ await migrate();
 await upgrade(pool);
 await installPrizes(pool);
 await installHelp(pool);
+await installActivity(pool);
 await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
@@ -822,6 +828,7 @@ console.log('MS numbered sets',JSON.stringify(mathNumbers));
 let bot;
 if (TOKEN) {
   bot = new Bot(TOKEN);
+  registerActivity(bot,pool);
   void resolveInbox(pool,bot.api,ADMIN_ID).then(id=>console.log('Prize inbox status',id?(id===ADMIN_ID?'verified admin':'verified recipient'):'start required')).catch(()=>console.warn('Prize inbox status unavailable'));
   let pendingTestId = null;
   bot.on('pre_checkout_query', async (ctx) => {
@@ -996,6 +1003,7 @@ if (TOKEN) {
   }
 } else console.warn('BOT_TOKEN yo‘q: web server ishlaydi, Telegram bot o‘chiq.');
 
+if(bot&&(process.env.BOT_WEBHOOK==='true'||process.env.BOT_POLLING!=='false'))scheduleActivity(bot,pool,WEBAPP_URL);
 app.listen(PORT, () => console.log(`KAISER 2.2: http://localhost:${PORT}`));
 
 

@@ -186,13 +186,13 @@ function people(data) {
   const draw = (d) => {
     $('adminUsers').innerHTML =
       table(
-        ['Foydalanuvchi', 'Holat', 'Coin', 'Test', 'Oxirgi tashrif', ''],
+        ['Foydalanuvchi', 'Holat', 'Coin', 'Test', 'Oxirgi kirish', ''],
         d.rows.map((u) => [
           idline(u),
           u.is_blocked ? '<span class="chip warn">Bloklangan</span>' : '<span class="chip">Faol</span>',
           money(u.coins),
           u.attempts,
-          date(u.last_seen_at),
+          date(u.app_opened_at)+'<small>Faollik · '+date(u.last_seen_at)+'</small>',
           profileButton(u.telegram_id),
         ]),
         'Profil topilmadi.',
@@ -228,6 +228,9 @@ async function profile(id) {
   const request_id = crypto.randomUUID();
   open(`<h2>Profilni boshqarish</h2>${idline(u)}<p>Ro‘yxatdan o‘tgan kun · ${date(u.created_at)}<br>Balans · <b class="gold">${money(u.coins)} coin</b></p>
  <button id="contactUser" class="primary">Xabar yuborish</button> ${telegramProfile(u)}
+ <h3>Haftalik faollik</h3>
+ <p>Ilovaga oxirgi kirish · ${date(u.app_opened_at)}<br>Bot yoki ilovadagi oxirgi faollik · ${date(u.last_seen_at)}<br>Eslatmalar · ${u.reminders_on?'yoqilgan':'o‘chirilgan'}</p>
+ <section id="activityWeek"></section>
  <form id="profileForm">
  <label>Ilovada ko‘rinadigan ism<input name="alias" maxlength="50" placeholder="${esc(u.first_name)}" value="${esc(u.display_name)}"></label>
  <small>Bo‘sh qoldirsangiz, Telegramdagi ism ko‘rinadi.</small>
@@ -237,6 +240,7 @@ async function profile(id) {
  <button class="primary">Saqlash</button></form>
  <h3>So‘nggi natijalar</h3>${lines(u.history.map((h) => [h.title, date(h.submitted_at), '<b>' + (h.value?esc(h.value):Number(h.percent)+'%') + '</b>']))}
  <h3>Coin tarixi</h3>${lines(u.ledger.map((h) => [h.reason, date(h.created_at), '<b class="gold">' + (h.amount > 0 ? '+' : '') + h.amount + '</b>']))}`);
+  activityView(id);
   $('contactUser').onclick=()=>conversation(id);
   bind('profileForm', async (d) => {
     const quantity = Number(d.amount || 0);
