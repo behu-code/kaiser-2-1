@@ -538,6 +538,7 @@ async function loadHistory() {
 }
 async function loadProfile() {
   showView('profile');
+  window.showMyActivity();
   const p = $('profileCard');
   p.innerHTML = `<div class="list-row"><b>Ism</b><span>${escapeHtml(currentUser.first_name)} ${escapeHtml(currentUser.last_name)}</span></div><div class="list-row"><b>Telegram username</b><span>${currentUser.username ? '@' + escapeHtml(currentUser.username) : '—'}</span></div><div class="list-row"><b>Telegram ID</b><span>${currentUser.telegram_id}</span></div><div class="list-row"><b>Coin balans</b><span>${currentUser.coins} ◈</span></div><div class="list-row"><b>Ro‘yxatdan o‘tgan</b><span>${fmtDate(currentUser.created_at)}</span></div>${isAdmin ? '<button id="openAdmin" class="primary-btn full">Admin panel</button>' : ''}`;
   $('openAdmin')?.addEventListener('click', loadAdmin);

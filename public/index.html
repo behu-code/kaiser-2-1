@@ -9,7 +9,27 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
       <link rel="stylesheet" href="arcade.css?v=1" /><link rel="stylesheet" href="sat.css?v=3" />
   <link rel="stylesheet" href="kaiser-ai.css?v=1" />
-  </head>
+  <style>
+      #myActivity{margin:16px 0;padding:16px;color:#e5ecfa;background:#101c2d;border:1px solid #263952;border-radius:18px;overflow-wrap:anywhere;font-size:14px}
+      #myActivity h3{font-size:18px;margin:0 0 7px;color:#f7fbff}
+      #myActivity small{display:block;color:#adc0d6;line-height:1.5;font-size:12px}
+      #myActivity .ma-flex{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      #myActivity button{background:#1b3049;color:#fff;border:1px solid #324860;border-radius:12px;min-width:40px;height:40px;font-size:18px;cursor:pointer}
+      #myActivity button:disabled{opacity:.38}
+      #myActivity .ma-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0}
+      #myActivity .ma-totals div{border-radius:12px;padding:12px;background:#172941}
+      #myActivity .ma-totals b{display:block;color:#ffdb86;margin-top:5px;font-size:16px}
+      #myActivity details{border-bottom:1px solid #2a3a50}
+      #myActivity summary{cursor:pointer;padding:12px 0;list-style:none}
+      #myActivity summary::-webkit-details-marker{display:none}
+      #myActivity summary:after{content:'＋';color:#83c6fb}
+      #myActivity details[open] summary:after{content:'−'}
+      #myActivity summary span{flex:1}
+      #myActivity .ma-today{color:#65e2cb}
+      #myActivity .ma-detail{padding:0 0 12px 10px;line-height:1.5}
+      #myActivity .ma-detail p{margin:6px 0;color:#d5e6fa;font-size:13px}
+      #myActivity .ma-note{margin-top:14px}
+    </style></head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <defs>
@@ -200,7 +220,9 @@
             <p class="eyebrow">HISOB</p>
             <h2>Profilim</h2>
           </div>
-          <div id="profileCard" class="panel"></div><p class="muted">Besh kundan ortiq tanaffusdan so‘ng bot eslatma yuboradi. O‘chirish uchun botga /stop, qayta yoqish uchun /remind yozing. <a href="/privacy.html" target="_blank">Faollik ma’lumotlari</a></p>
+          <div id="profileCard" class="panel"></div>
+          <section id="myActivity" class="panel" aria-label="Mening faolligim"></section>
+          <p class="muted">Besh kundan ortiq tanaffusdan so‘ng bot eslatma yuboradi. O‘chirish uchun botga /stop, qayta yoqish uchun /remind yozing. <a href="/privacy.html" target="_blank">Faollik ma’lumotlari</a></p>
           <a href="https://t.me/mansurov1c09" class="missionLink" style="text-decoration:none;justify-content:space-between" target="_blank" rel="noopener"><b>KAISER Help</b><span>@mansurov1c09 ↗</span></a>
           <button id="logout" class="secondary-btn">Chiqish</button>
         </section>
@@ -283,8 +305,8 @@
       </nav>
     </div>
     <script src="subjects.js?v=sat-1"></script>
-    <script src="activity.js?v=1"></script>
-    <script src="script.js?v=activity-1"></script>
+    <script src="activity.js?v=personal-1"></script>
+    <script src="script.js?v=personal-1"></script>
     <script src="arcade.js?v=1"></script>
     <script src="sat-tools.js?v=1"></script>
     <script src="sat.js?v=5"></script>

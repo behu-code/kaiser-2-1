@@ -68,6 +68,17 @@ export function activityRoutes({app,pool,auth,requireUser,requireAdmin}){
     const title=['app','hidden'].includes(mode)?'':String(label||'').slice(0,120).replaceAll('\0','');
     res.sendStatus(await record(pool,String(user.id),mode,title,opening===true)?204:403);
   });
+  app.get('/api/me/activity',requireUser,async(req,res)=>{
+    const offset=Number(req.query.week??0);
+    if(!Number.isInteger(offset)||offset<0||offset>520)return res.sendStatus(400);
+    const id=String(req.tgUser.id);
+    const [days,profile]=await Promise.all([
+      week(pool,id,offset),
+      pool.query('SELECT app_opened_at FROM users WHERE telegram_id=$1',[id])
+    ]);
+    res.set('Cache-Control','private, no-store');
+    res.json({days,opened:profile.rows[0]?.app_opened_at,now:new Date()});
+  });
   app.get('/api/admin/activity/:id',requireUser,requireAdmin,async(req,res)=>{
     const n=Number(req.query.week||0);
     if(!Number.isInteger(n)||n<0||n>520)return res.sendStatus(400);
