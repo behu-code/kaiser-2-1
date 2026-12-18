@@ -60,7 +60,7 @@ async function budget(c){
   const r=await one(c,`SELECT
     (SELECT coalesce(sum(stars),0) FROM star_payments WHERE status='paid' AND refunded_at IS NULL) AS sales,
     (SELECT coalesce(sum(stars),0) FROM prize_orders WHERE state IN ('sent','sending','review')) AS costs`);
-  return Math.max(0,Math.floor(Number(r.sales)/2)-Number(r.costs));
+  return Math.max(0,Math.floor(Number(r.sales)*3/10)-Number(r.costs));
 }
 export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot}){
   const route=fn=>async(req,res,next)=>{
@@ -108,7 +108,7 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
         '🎁 KAISER · Yangi so‘rov #'+order.id,
         isOwner?'Telegram ID '+id:'',item.title,
         item.price+' coin · '+item.stars+' ⭐',
-        isOwner?'Avval /admin → Sovrinlar bo‘limida coinni band qiling. Sovrinni shaxsan yuboring.':'Coin yechilmadi. So‘rov admin panelida kutilmoqda.'
+        isOwner?'/admin → Sovrinlar orqali tasdiqlasangiz, bot Stars hisobidan yuboradi.':'Coin yechilmadi. So‘rov admin panelida kutilmoqda.'
       ].filter(Boolean).join('\n'),options);
       notified=true
     }catch(e){console.warn('Prize notice failed',order.id,e.error_code||'unavailable')}
@@ -150,31 +150,38 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
       if(!await one(pool,"UPDATE prize_orders SET state='rejected',changed=now() WHERE id=$1 AND state='pending' RETURNING id",[id]))fail('So‘rov yopilgan.');
       return {state:'rejected'}
     }
-    if(action!=='reserve')fail('Ilovani yangilang. Sovrinlar qo‘lda yuboriladi.');
+    if(action!=='approve')fail('Ilovani yangilang. Sovrin faqat admin tasdig‘i bilan yuboriladi.');
+    const api=getBot()?.api.raw;
+    if(!api)fail('Telegram bot ulanmagan.');
+    const [items,live]=await Promise.all([products(true),api.getMyStarBalance().catch(()=>null)]);
+    if(!Number.isSafeInteger(live?.amount))fail('Bot balansini tekshirib bo‘lmadi. Keyinroq urinib ko‘ring.');
     const o=await tx(pool,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(81422731)');
       const order=await one(c,"SELECT * FROM prize_orders WHERE id=$1 AND state='pending' FOR UPDATE",[id]);
       if(!order)fail('So‘rov allaqachon ko‘rib chiqilgan.');
-      if(await budget(c)<order.stars && req.body.personal!==true)
-        fail('Budjet yetmaydi. Sahifani yangilang va shaxsiy xarajatni tasdiqlang.');
+      if(!items.some(i=>i.sku===order.sku&&i.stars===order.stars&&i.price===order.price))
+        fail('Sovrin mavjud emas yoki narx o‘zgargan. Stars yechilmadi.');
+      if(await budget(c)<order.stars)fail('30% sovrin budjeti yetmaydi.');
+      const held=await one(c,"SELECT coalesce(sum(stars),0) n FROM prize_orders WHERE NOT manual AND state IN ('sending','review')");
+      if(live.amount-Number(held.n)<order.stars)fail('Botning mavjud Stars balansi yetmaydi.');
       if(!await one(c,'UPDATE users SET coins=coins-$2 WHERE telegram_id=$1 AND coins>=$2 AND NOT is_blocked RETURNING coins',[order.telegram_id,order.price]))
         fail('Balans yetmaydi yoki foydalanuvchi bloklangan.');
-      await c.query("UPDATE prize_orders SET state='sending',manual=true,changed=now() WHERE id=$1",[id]);
+      await c.query("UPDATE prize_orders SET state='sending',manual=false,changed=now() WHERE id=$1",[id]);
       await c.query('INSERT INTO coin_ledger(telegram_id,amount,reason,reference_id) VALUES($1,$2,$3,$4)',
         [order.telegram_id,-order.price,'Sovrin uchun band · '+order.title,id]);
       return order
     });
-    const api=getBot()?.api;
+    // Never resend an ambiguous request. A lost response requires reconciliation.
+    const user_id=Number(o.telegram_id);
+    let state='review';
     try{
-      const recipient=await resolveInbox(pool,api,ADMIN_ID);
-      if(recipient===ADMIN_ID){
-        const msg='🎁 #'+id+' · '+o.title+' · '+o.price+' coin band qilindi.\n'+
-          'Oluvchi ID '+o.telegram_id+'\nProfilni tekshiring. Sovrinni o‘zingiz yuborgach, /admin → Sovrinlar → Yubordim tugmasini bosing.';
-        await api.sendMessage(recipient,msg,{reply_markup:{inline_keyboard:[[
-          {text:'Oluvchi profilini ochish',url:'tg://user?id='+o.telegram_id}
-        ]]}});
-      }
-    }catch{console.warn('Prize profile link unavailable',id)}
-    return {state:'sending',manual:true}
+      const sent=o.sku.startsWith('p')
+        ?await api.giftPremiumSubscription({user_id,month_count:Number(o.sku.slice(1)),star_count:o.stars})
+        :await api.sendGift({user_id,gift_id:o.sku.slice(1),pay_for_upgrade:false});
+      if(sent===true)state='sent';
+    }catch(e){
+      if([400,401,403,404,429].includes(e.error_code))state='returned';
+    }
+    return finish(id,state)
   }));
 }

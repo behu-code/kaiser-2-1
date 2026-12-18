@@ -689,7 +689,7 @@ async function loadPrizes(){
     const title=t=>{const h=add(root,'div','','section-head');add(h,'h3',t)};
     if(isAdmin){
       title('Admin · Sovrin so‘rovlari');
-      add(root,'p','Tavsiya etilgan budjet qoldig‘i · '+data.budget+' ⭐. Qaytarilmagan Stars tushumining 50% gacha.','notice');
+      add(root,'p','Sovrin budjeti qoldig‘i · '+data.budget+' ⭐. Qaytarilmagan Stars tushumining 30% gacha.','notice');
     }
     if(data.orders.length){
       const list=add(root,'div','','test-grid');
@@ -701,8 +701,8 @@ async function loadPrizes(){
         add(card,'p','Telegram ID '+o.telegram_id+' · '+o.stars+' ⭐');
         const url='/api/admin/prizes/'+o.id;
         if(o.state==='pending'){
-          const personal=o.stars>data.budget;
-          action(card,personal?'Shaxsiy hisobdan · band qilish':'Coinni band qilish',(personal?'50% budjetdan oshadi. ':'')+o.price+' coin band qilinsinmi? Sovrinni shaxsiy hisobingizdan o‘zingiz yuborasiz.',url,{action:'reserve',personal},true);
+          const wait=o.stars>data.budget;
+          action(card,wait?'Budjet yetmaydi':'Tasdiqlash · '+o.stars+' ⭐',o.telegram_id+' ga '+o.title+' yuborilsinmi? Botdan '+o.stars+' ⭐ va foydalanuvchidan '+o.price+' coin yechiladi. Yuborishni bekor qilib bo‘lmaydi.',url,{action:'approve'},true).disabled=wait;
           action(card,'Rad etish','So‘rov rad etilsinmi? Coin yechilmaydi.',url,{action:'reject'})
         }else if(o.manual&&o.state==='sending'){
           add(card,'a','Oluvchi profilini ochish','secondary-btn full').href='tg://user?id='+o.telegram_id;
@@ -715,7 +715,7 @@ async function loadPrizes(){
         }
       }
     }
-    add(root,'p','Admin tasdiqlaganda coin band qilinadi. Admin sovrinni shaxsan yuboradi. Bekor qilinsa, coin qaytariladi.','notice');
+    add(root,'p','Admin tasdiqlaganda coin band qilinadi. Sovrinni bot yuboradi. Telegram yuborishni rad etsa, coin qaytariladi.','notice');
     for(const [prefix,name] of [['g','Telegram Gifts'],['p','Telegram Premium']]){
       title(name);
       const grid=add(root,'div','','test-grid');
