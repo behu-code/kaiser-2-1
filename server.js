@@ -1,3 +1,4 @@
+import {registerBalance,liveStars} from './balance.js';
 import {installPrizes,prizeRoutes,resolveInbox,linkInbox} from './prizes.js';
 import {upgradeAi,aiRoutes} from './kaiser-ai.js';
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
@@ -835,11 +836,13 @@ if (TOKEN) {
   });
   bot.on('message:refunded_payment', (ctx) => refund(pool, ctx.msg.refunded_payment));
   const admin = (ctx) => ctx.chat?.type === 'private' && ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
+  registerBalance(bot,pool,admin);
+  void liveStars(bot).then(r=>console.log('Stars balance API',r?'available':'unavailable'));
   bot.command('admin', async (ctx) => {
     if (!admin(ctx)) return;
     await saveUser(ctx.from);
     const link = new URL('/admin/', WEBAPP_URL).href;
-    return ctx.reply('KAISER boshqaruv paneli. Kompyuterda kirish uchun /code yuboring.', {
+    return ctx.reply('KAISER boshqaruv paneli. /balance — botning Stars balansi. Kompyuterda kirish uchun /code yuboring.', {
       reply_markup: new InlineKeyboard().webApp('Admin panelni ochish', link),
     });
   });

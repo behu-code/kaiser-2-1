@@ -445,7 +445,14 @@ function ieltsEditor(t){
   });
 }
 function stars(d) {
-  box.innerHTML = `<section class="panel"><div class="tools"><div><span class="chip ${d.enabled ? '' : 'warn'}">${d.enabled ? 'Xaridlar faol' : 'Xaridlar o‘chiq'}</span><h3>${d.totals.orders} ta xarid · ${money(d.totals.stars)} ★</h3></div><button id="toggle" class="primary" ${!d.ready && !d.enabled ? 'disabled' : ''}>${d.enabled ? 'Xaridlarni o‘chirish' : 'Xaridlarni yoqish'}</button></div>
+  const balance=d.live
+    ? `<h2 class="gold">${esc(d.live.stars)} ⭐</h2><b>Taxminan $${esc(d.live.usd)} USD</b>
+       <small>${date(d.live.checked)} · Toshkent</small>
+       <p>1 ⭐ ≈ $0.013. Balansning bir qismi hali yechishga tayyor bo‘lmasligi mumkin.</p>`
+    : '<p>Telegram balansini olib bo‘lmadi. Qayta yangilang.</p>';
+  box.innerHTML = `<section class="panel"><div class="tools"><b>Botning Stars balansi</b>
+    <button id="refreshStars">Yangilash</button></div>${balance}</section>
+ <section class="panel"><div class="tools"><div><span class="chip ${d.enabled ? '' : 'warn'}">${d.enabled ? 'Xaridlar faol' : 'Xaridlar o‘chiq'}</span><h3>${d.totals.orders} ta qaytarilmagan xarid · ${money(d.totals.stars)} ★</h3></div><button id="toggle" class="primary" ${!d.ready && !d.enabled ? 'disabled' : ''}>${d.enabled ? 'Xaridlarni o‘chirish' : 'Xaridlarni yoqish'}</button></div>
  <p>${d.ready ? 'Yoqilganda foydalanuvchilar haqiqiy Telegram Stars sarflaydi. Avval doimiy baza va zaxira nusxalarini sozlang.' : 'Avval Telegram botni ulang.'}</p>
  ${lines(d.packages.map((p) => [p.title, p.coins + ' coin', '<b class="gold">' + p.stars + ' ★</b>']))}</section>
  <h3>To‘lov bo‘yicha murojaatlar</h3><section class="panel">${lines(
@@ -480,6 +487,7 @@ function stars(d) {
      p.status === 'paid' && !p.refunded_at ? '<button data-refund="' + p.id + '">Qaytarish</button>' : '',
    ]),
  )}`;
+  $('refreshStars').onclick=()=>navigate('stars');
   box.querySelectorAll('[data-refund]').forEach(
     (b) =>
       (b.onclick = async () => {

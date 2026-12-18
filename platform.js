@@ -1,3 +1,4 @@
+import {liveStars,saleTotals} from './balance.js';
 import crypto from 'node:crypto';
 import { parseKey, validKey } from './exam.js';
 import { BUILTIN_IELTS_EXPLANATIONS } from './ielts-explanations.js';
@@ -546,11 +547,8 @@ export function platform({
     ).rows;
     const tickets = (await pool.query('SELECT * FROM payment_support WHERE NOT closed ORDER BY opened_at'))
       .rows;
-    const totals = await one(
-      pool,
-      `SELECT count(*) orders,coalesce(sum(stars),0) stars FROM star_payments WHERE status='paid' AND refunded_at IS NULL`,
-    );
-    res.json({ enabled: await sales(pool), ready: botReady(), packages, payments, tickets, totals });
+    const [totals,live] = await Promise.all([saleTotals(pool),liveStars(getBot())]);
+    res.json({ live, enabled: await sales(pool), ready: botReady(), packages, payments, tickets, totals });
   });
   app.post('/api/admin/sales', async (req, res) => {
     const enabled = req.body?.enabled;
