@@ -210,6 +210,7 @@ function ieltsSummary(row){
   return {...row,band:row.band==null?ieltsBand(row.score,row.total,row.ielts_section,row.ielts_kind):Number(row.band),percent:row.total?Number((row.score/row.total*100).toFixed(1)):0};
 }
 export function platform({
+  msTiming = () => null,
   app,
   pool,
   requireUser,
@@ -405,7 +406,7 @@ export function platform({
         await pool.query(`SELECT id,title,subject,duration_seconds,coin_price,is_active,deleted_at,created_at,pdf_name,pdf_data IS NOT NULL AS has_pdf,ielts_section,ielts_kind,ielts_explanations,ielts_audio IS NOT NULL AS has_audio,
  CASE WHEN ielts_section IS NULL THEN (SELECT count(*) FROM jsonb_object_keys(answer_key)) ELSE (SELECT count(*) FROM jsonb_object_keys(COALESCE(ielts_key,'{}'::jsonb))) END questions,(SELECT count(*) FROM test_attempts a WHERE a.test_id=t.id AND status='completed') + (SELECT count(*) FROM ielts_results r WHERE r.test_id=t.id) attempts
  FROM tests t ORDER BY id DESC`)
-      ).rows,
+      ).rows.map(t=>({...t,duration_seconds:msTiming(t,Number(t.questions))?.seconds ?? t.duration_seconds})),
     );
   });
   function metadata(body) {
@@ -454,6 +455,7 @@ export function platform({
       values = metadata(body),
       key = req.path.endsWith('from-key-text') ? parseKey(name(body.key_text, 100000),values[0]) : body.answer_key;
     if (!validKey(key,values[0])) fail(400, 'Javob kaliti noto‘g‘ri.');
+    values[2] = msTiming({title:values[0],subject:values[1]},Object.keys(key).length)?.seconds ?? values[2];
     const pdf =
       body.pdf_base64 && typeof body.pdf_base64 === 'string' ? Buffer.from(body.pdf_base64, 'base64') : null;
     if (pdf && pdf.length > 15 * 1024 * 1024) fail(413, 'PDF 15 MB dan oshmasligi kerak.');
@@ -473,7 +475,7 @@ export function platform({
   // Lock the test before changing availability or content; existing answers stay tied to the original key.
   async function ensureNoLiveAttempts(c, id, duration) {
     if (await one(c, `SELECT id FROM test_attempts WHERE test_id=$1 AND status='in_progress'
-      AND started_at+($2::int+120)*interval '1 second'>now() LIMIT 1`, [id, duration]))
+      AND started_at+(COALESCE(exam_seconds,$2::int)+120)*interval '1 second'>now() LIMIT 1`, [id, duration]))
       fail(409, 'Testni hozir yechishyapti. Urinishlar yakunlangach qayta urinib ko‘ring.');
   }
   app.patch('/api/admin/tests/:id', async (req, res) => {
@@ -497,6 +499,7 @@ export function platform({
       if (!t) fail(404, 'Test topilmadi.');
       if(t.ielts_section && (replacePdf||replaceKey||values[1]!=='IELTS'))fail(400,'IELTS HTML mazmunini almashtirish uchun yangi IELTS test yuklang.');
       if (active && !t.ielts_section && !validKey(key || t.answer_key,values[0])) fail(409, 'Avval javob kalitini kiriting.');
+      if(!t.ielts_section) values[2] = msTiming({title:values[0],subject:values[1]},Object.keys(key || t.answer_key).length)?.seconds ?? values[2];
       if (!active || replacePdf || replaceKey || values[2] !== t.duration_seconds || values[3] !== t.coin_price)
         await ensureNoLiveAttempts(c, id, t.duration_seconds);
       if (replacePdf || replaceKey) {
