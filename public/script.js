@@ -675,7 +675,7 @@ async function loadPrizes(){
       b.disabled=true;
       try{
         const result=await api(url,{method:'POST',body:JSON.stringify(body)});
-        toast(result.state?states[result.state]:'So‘rov qabul qilindi. Coin hali yechilmadi.')
+        toast(result.state?states[result.state]:'So‘rov #'+result.id+' qabul qilindi. Coin yechilmadi.')
       }catch(e){toast(e.message)}
       await loadRewards()
     }
@@ -718,8 +718,9 @@ async function loadPrizes(){
         const card=add(grid,'article','','test-card');
         add(card,'h4',i.title);add(card,'p',i.price.toLocaleString('en-US')+' ◈');
         const pending=data.orders.some(o=>String(o.telegram_id)===String(currentUser?.telegram_id)&&['pending','sending','review'].includes(o.state));
-        const why=!i.available?'Budjet kutilmoqda':pending?'So‘rov mavjud':currentUser?.coins<i.price?'Coin yetmaydi':'';
-        action(card,why||'So‘rov yuborish',i.title+' uchun '+i.price+' coin sarflashga rozimisiz? Tasdiqlanguncha balansingizni saqlang.','/api/prizes',{sku:i.sku,price:i.price},!why).disabled=!!why
+        const why=pending?'So‘rov mavjud':currentUser?.coins<i.price?'Coin yetmaydi':'';
+        if(!i.available)add(card,'p','Budjet yetarli bo‘lganda admin tasdiqlashi mumkin.','muted');
+        action(card,why||(i.available?'So‘rov yuborish':'Navbatga yozilish'),i.title+' uchun '+i.price+' coin sarflashga rozimisiz? Tasdiqlash budjetga bog‘liq. Coin hozir yechilmaydi.','/api/prizes',{sku:i.sku,price:i.price},!why).disabled=!!why
       }
       if(!grid.childElementCount)add(grid,'p','Sovg‘alar hozircha mavjud emas.','notice')
     }

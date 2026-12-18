@@ -4,6 +4,7 @@ export async function installPrizes(db) {
     sku text NOT NULL, title text NOT NULL, stars integer NOT NULL CHECK(stars>0),
     price integer NOT NULL CHECK(price>0), state text NOT NULL DEFAULT 'pending',
     created_at timestamptz NOT NULL DEFAULT now(), changed timestamptz NOT NULL DEFAULT now());
+    ALTER TABLE prize_orders ADD COLUMN IF NOT EXISTS notified boolean;
     CREATE UNIQUE INDEX IF NOT EXISTS prize_open ON prize_orders(telegram_id)
       WHERE state IN ('pending','sending','review');`);
 }
@@ -52,18 +53,45 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
     return {items:(await products()).map(i=>({...i,available:i.stars<=available})),orders,
       budget:admin?available:undefined};
   }));
+  app.get('/api/admin/prizes',requireUser,requireAdmin,route(async()=>{
+    const rows=(await pool.query(`SELECT o.*,u.username,u.first_name,u.display_name,
+      o.state='sending' AND o.changed<now()-interval '5 minutes' AS stale
+      FROM prize_orders o JOIN users u USING(telegram_id)
+      WHERE o.state IN ('pending','review','sending') OR o.id IN
+        (SELECT id FROM prize_orders ORDER BY id DESC LIMIT 50)
+      ORDER BY (o.state IN ('pending','review','sending')) DESC,o.id DESC`)).rows;
+    return {orders:rows,budget:await budget(pool)}
+  }));
+  async function notify(order,id,item){
+    let notified=false;
+    try{
+      const url=process.env.WEBAPP_URL||process.env.RENDER_EXTERNAL_URL;
+      const options=url?.startsWith('https://')?{reply_markup:{inline_keyboard:[[
+        {text:'Sovrin so‘rovlarini ochish',web_app:{url:new URL('/admin/?prizes=1',url).href}}
+      ]]}}:{};
+      await getBot().api.sendMessage(ADMIN_ID,[
+        '🎁 KAISER · Yangi so‘rov #'+order.id,
+        'Telegram ID '+id,item.title,
+        item.price+' coin · '+item.stars+' ⭐',
+        'Coin yechilmadi. /admin → Sovrinlar orqali ko‘rib chiqing.'
+      ].join('\n'),options);
+      notified=true
+    }catch(e){console.warn('Prize notice failed',order.id,e.error_code||'unavailable')}
+    await pool.query('UPDATE prize_orders SET notified=$2 WHERE id=$1',[order.id,notified])
+  }
   app.post('/api/prizes',requireUser,route(async(req,id)=>{
     const item=(await products()).find(i=>i.sku===req.body?.sku && i.price===req.body.price);
     if(!item)fail('Sovrin o‘zgardi. Sahifani yangilang.');
-    return tx(pool,async c=>{
+    const order=await tx(pool,async c=>{
       const u=await one(c,'SELECT coins FROM users WHERE telegram_id=$1 FOR UPDATE',[id]);
       if(u.coins<item.price)fail('Coin yetmaydi.');
-      if(await budget(c)<item.stars)fail('Sovrin budjeti yetmaydi.');
       const r=await one(c,`INSERT INTO prize_orders(telegram_id,sku,title,stars,price)
         VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,[id,item.sku,item.title,item.stars,item.price]);
       if(!r)fail('Oldingi so‘rov hali yakunlanmagan.');
       return r
-    })
+    });
+    notify(order,id,item).catch(()=>console.warn('Prize notice status unavailable',order.id));
+    return order
   }));
   async function finish(id,state,manual=false){
     return tx(pool,async c=>{

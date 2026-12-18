@@ -118,7 +118,7 @@ $('signin').onsubmit = async (e) => {
     token = r.token;
     sessionStorage.setItem(key, token);
     $('code').value = '';
-    await navigate('home');
+    await navigate(new URLSearchParams(location.search).has('prizes')?'prizes':'home');
   } catch (error) {
     gate(error.message);
   }
@@ -128,6 +128,7 @@ const titles = {
   people: 'Profillar',
   tests: 'Testlar',
   results: 'Natijalar',
+  prizes: 'Sovrin so‘rovlari',
   stars: 'Telegram Stars',
   ai: 'AI sozlamalari',
 };
@@ -143,12 +144,12 @@ async function navigate(next) {
   window.scrollTo(0, 0);
   try {
     const data = await api(
-      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', ai: 'ai-settings' }[next],
+      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', prizes:'prizes', ai: 'ai-settings' }[next],
     );
     if (run !== generation) return;
     $('gate').hidden = true;
     $('layout').hidden = false;
-    ({ home, people, tests, results, stars, ai })[next](data);
+    ({ home, people, tests, results, stars, prizes, ai })[next](data);
   } catch (e) {
     if (run === generation) {
       box.textContent = e.message;
@@ -534,7 +535,7 @@ function stars(d) {
 $('return').onclick = () => {
   if (token) sessionStorage.setItem('kaiser_admin_return', token);
 };
-if (tg?.initData || token) navigate('home');
+if (tg?.initData || token) navigate(new URLSearchParams(location.search).has('prizes')?'prizes':'home');
 
 
 function ai(d) {
@@ -558,4 +559,28 @@ function ai(d) {
   };
   if($('ai-check'))$('ai-check').onclick=()=>action(async()=>({message:(await api('ai-settings/check',{})).message}));
   if($('ai-remove'))$('ai-remove').onclick=()=>{if(!confirm('Bepul AI tokenini o‘chirasizmi?'))return;action(async()=>({refresh:true,data:await api('ai-settings',undefined,'DELETE'),message:'Token o‘chirildi. AI to‘xtatildi.'}));};
+}
+
+function prizes(d){
+  const state={pending:'Kutilmoqda',sending:'Yuborilmoqda',review:'Tekshiring',returned:'Coin qaytarildi',sent:'Yuborildi',rejected:'Rad etildi'};
+  const rows=d.orders.map(o=>{
+    const wait=o.stars>d.budget;
+    const action=(key,label,disabled=false)=>`<button data-order="${o.id}" data-action="${key}" ${disabled?'disabled':''}>${label}</button>`;
+    const buttons=o.state==='pending'
+      ?action('approve',wait?'Budjet yetmaydi':'Tasdiqlash',wait)+action('reject','Rad etish')
+      :o.stale||o.state==='review'?action('sent','Yetkazilgan')+action('returned','Coinni qaytarish'):'';
+    const notice=o.notified===true?'Telegramga yuborildi':o.notified===false?'Telegramga yetmadi':'Xabar tasdiqlanmagan';
+    return ['#'+o.id+'<small>'+date(o.created_at)+'</small>',idline(o),esc(o.title)+'<small>'+o.price+' coin · '+o.stars+' ⭐</small>',state[o.state]+'<small>'+notice+'</small>',buttons]
+  });
+  box.innerHTML=`<section class="panel"><div class="tools"><b>Budjet · ${d.budget} ⭐</b><button id="reloadOrders">Yangilash</button></div><p>Budjet yetmasa ham so‘rovlar saqlanadi. Tasdiqlaganda coin va Stars yechiladi.</p></section>`+
+    table(['So‘rov','Foydalanuvchi','Sovrin','Holat','Amal'],rows,'Hali so‘rov kelmagan.');
+  $('reloadOrders').onclick=()=>navigate('prizes');
+  box.querySelectorAll('[data-order]').forEach(b=>b.onclick=async()=>{
+    const {order,action}=b.dataset,o=d.orders.find(v=>String(v.id)===order);
+    const prompt={approve:o.telegram_id+' ga '+o.title+' yuborilsinmi? Botdan '+o.stars+' ⭐, foydalanuvchidan '+o.price+' coin yechiladi.',reject:'So‘rov rad etilsinmi? Coin yechilmaydi.',sent:'Telegramda yetkazilganini tekshirdingizmi?',returned:'Telegramda yetkazilmaganini tekshirdingizmi? Coin qaytariladi.'};
+    if(!confirm('#'+order+' · '+prompt[action]))return;
+    b.disabled=true;
+    try{const r=await api('prizes/'+order,{action});toast(state[r.state]);if(page==='prizes')await navigate('prizes')}
+    catch(e){toast(e.message);b.disabled=false}
+  })
 }
