@@ -288,7 +288,7 @@ function renderTests() {
     const card = document.createElement('article');
     card.className = 'test-card' + (t.resumable ? ' resume' : '');
     card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(subjects.canonical(t.subject))}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
- <h4>${escapeHtml(t.title)}</h4><p>${t.ielts_section ? (t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML'+(t.question_count?' · '+t.question_count+' ta savol':'') : t.question_count+' ta savol'} · ${Math.round(t.duration_seconds / 60)} daqiqa</p>
+ <h4>${escapeHtml(t.title)}</h4><p>${t.ielts_section ? (t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML'+(t.question_count?' · '+t.question_count+' ta savol':'') : t.question_count+' ta savol'} · ${t.ms_split ? "100 + 80" : Math.round(t.duration_seconds / 60)} daqiqa</p>
  <button class="primary-btn full">${t.unlocked ? (t.resumable ? 'Davom ettirish' : 'Testni boshlash') : `${t.coin_price} coin bilan ochish`} <span aria-hidden="true">→</span></button>`;
     card.querySelector('button').onclick = () => (t.unlocked ? (t.ielts_section?openIelts(t):startTest(t)) : unlockTest(t));
     box.appendChild(card);
