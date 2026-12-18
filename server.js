@@ -804,7 +804,26 @@ if (TOKEN) {
     const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL) : undefined;
     await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
   });
+  async function syncOpenMenu(chatId) {
+    if (!WEBAPP_URL.startsWith('https://')) return;
+    const scope = chatId == null ? {} : { chat_id: chatId };
+    const menu_button = { type: 'web_app', text: 'Open', web_app: { url: WEBAPP_URL } };
+    const matches = button => button.type === 'web_app' && button.text === 'Open' && button.web_app.url === WEBAPP_URL;
+    try {
+      const old = await bot.api.getChatMenuButton(scope);
+      if (matches(old)) {
+        if (chatId == null) console.log('Open menu already verified');
+        return;
+      }
+      await bot.api.setChatMenuButton({ ...scope, menu_button });
+      if (!matches(await bot.api.getChatMenuButton(scope))) throw new Error('Menu mismatch');
+      if (chatId == null) console.log('Open menu updated and verified');
+    } catch (err) {
+      console.warn('Open menu sync failed', err.error_code || 'verification');
+    }
+  }
   bot.command('start', async (ctx) => {
+    if (ctx.chat.type === 'private') void syncOpenMenu(ctx.chat.id);
     if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href)});
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL)
@@ -866,11 +885,13 @@ if (TOKEN) {
         sessionSecret: SESSION_SECRET,
       });
       console.log('Telegram webhook ulandi.');
+      void syncOpenMenu();
     } catch (error) {
       console.error('Telegram webhook ulanmadi:', webhookFailure(error));
       process.exit(1);
     }
   } else if (process.env.BOT_POLLING !== 'false') {
+    void syncOpenMenu();
     bot.start().catch(() => console.error('Botni ishga tushirib bo‘lmadi.'));
   }
 } else console.warn('BOT_TOKEN yo‘q: web server ishlaydi, Telegram bot o‘chiq.');
