@@ -681,7 +681,7 @@ async function loadPrizes(){
     }
     return b
   }
-  const states={pending:'Tasdiq kutilmoqda',rejected:'Rad etildi',sending:'Yuborilmoqda',sent:'Yuborildi',returned:'Coin qaytarildi',review:'Telegram javobi tekshirilmoqda'};
+  const states={pending:'Tasdiq kutilmoqda',rejected:'Rad etildi',sending:'Coin band qilindi',sent:'Yuborildi',returned:'Coin qaytarildi',review:'Telegram javobi tekshirilmoqda'};
   try{
     const data=await api('/api/prizes');
     if(version!==prizeLoad)return;
@@ -689,7 +689,7 @@ async function loadPrizes(){
     const title=t=>{const h=add(root,'div','','section-head');add(h,'h3',t)};
     if(isAdmin){
       title('Admin · Sovrin so‘rovlari');
-      add(root,'p','Qolgan budjet · '+data.budget+' ⭐. Qaytarilmagan Stars tushumining 50% gacha.','notice');
+      add(root,'p','Tavsiya etilgan budjet qoldig‘i · '+data.budget+' ⭐. Qaytarilmagan Stars tushumining 50% gacha.','notice');
     }
     if(data.orders.length){
       const list=add(root,'div','','test-grid');
@@ -701,8 +701,13 @@ async function loadPrizes(){
         add(card,'p','Telegram ID '+o.telegram_id+' · '+o.stars+' ⭐');
         const url='/api/admin/prizes/'+o.id;
         if(o.state==='pending'){
-          action(card,'Tasdiqlash · '+o.stars+' ⭐',o.telegram_id+' ga '+o.title+' yuborilsinmi? Botdan '+o.stars+' ⭐ va foydalanuvchidan '+o.price+' coin yechiladi.',url,{action:'approve'},true);
+          const personal=o.stars>data.budget;
+          action(card,personal?'Shaxsiy hisobdan · band qilish':'Coinni band qilish',(personal?'50% budjetdan oshadi. ':'')+o.price+' coin band qilinsinmi? Sovrinni shaxsiy hisobingizdan o‘zingiz yuborasiz.',url,{action:'reserve',personal},true);
           action(card,'Rad etish','So‘rov rad etilsinmi? Coin yechilmaydi.',url,{action:'reject'})
+        }else if(o.manual&&o.state==='sending'){
+          add(card,'a','Oluvchi profilini ochish','secondary-btn full').href='tg://user?id='+o.telegram_id;
+          action(card,'Yubordim','ID '+o.telegram_id+' ga '+o.title+' yuborganingizni tasdiqlaysizmi? Bot sovrin yubormaydi.',url,{action:'sent'},true);
+          action(card,'Yubormadim · coinni qaytarish','Sovrin yuborilmaganmi? Coin qaytariladi.',url,{action:'returned'});
         }else if(o.state==='review'||o.stale){
           add(card,'p','Telegram tranzaksiyasini tekshiring. Qayta yuborilmaydi.');
           action(card,'Yetkazilgan','Sovrin yetkazilgani tekshirildimi?',url,{action:'sent'});
@@ -710,7 +715,7 @@ async function loadPrizes(){
         }
       }
     }
-    add(root,'p','Coin faqat admin tasdiqlaganda yechiladi. Bir vaqtda bitta so‘rov yuborish mumkin. Gift’ni Stars’ga almashtirib bo‘lmaydi.','notice');
+    add(root,'p','Admin tasdiqlaganda coin band qilinadi. Admin sovrinni shaxsan yuboradi. Bekor qilinsa, coin qaytariladi.','notice');
     for(const [prefix,name] of [['g','Telegram Gifts'],['p','Telegram Premium']]){
       title(name);
       const grid=add(root,'div','','test-grid');
@@ -719,7 +724,7 @@ async function loadPrizes(){
         add(card,'h4',i.title);add(card,'p',i.price.toLocaleString('en-US')+' ◈');
         const pending=data.orders.some(o=>String(o.telegram_id)===String(currentUser?.telegram_id)&&['pending','sending','review'].includes(o.state));
         const why=pending?'So‘rov mavjud':currentUser?.coins<i.price?'Coin yetmaydi':'';
-        if(!i.available)add(card,'p','Budjet yetarli bo‘lganda admin tasdiqlashi mumkin.','muted');
+        if(!i.available)add(card,'p','So‘rovni admin alohida ko‘rib chiqadi.','muted');
         action(card,why||(i.available?'So‘rov yuborish':'Navbatga yozilish'),i.title+' uchun '+i.price+' coin sarflashga rozimisiz? Tasdiqlash budjetga bog‘liq. Coin hozir yechilmaydi.','/api/prizes',{sku:i.sku,price:i.price},!why).disabled=!!why
       }
       if(!grid.childElementCount)add(grid,'p','Sovg‘alar hozircha mavjud emas.','notice')

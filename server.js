@@ -823,6 +823,13 @@ if (TOKEN) {
   });
   bot.on('message:successful_payment', async (ctx) => {
     const order = await settle(pool, ctx.from.id, ctx.msg.successful_payment);
+    if(order){
+      void resolveInbox(pool,bot.api,ADMIN_ID).then(recipient=>{
+        if(recipient===ADMIN_ID)return bot.api.sendMessage(recipient,
+          '⭐ KAISER · Xarid #'+order.id+'\nBot balansiga '+ctx.msg.successful_payment.total_amount+
+          ' ⭐ tushdi. Xaridorga '+order.coins+' coin berildi.');
+      }).catch(()=>console.warn('Sale notice failed',order.id));
+    }
     if (order)
       await ctx.reply(`Xarid #${order.id} tasdiqlandi. +${order.coins} coin. Yordam uchun /paysupport`);
   });
