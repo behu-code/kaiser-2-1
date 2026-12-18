@@ -782,7 +782,7 @@ await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
 await upgradeAi(pool);
-const msSummary = await pool.query(`SELECT subject,title, (SELECT count(*) FROM jsonb_object_keys(answer_key)) AS n FROM tests WHERE is_active AND ielts_section IS NULL AND jsonb_typeof(answer_key)='object'`);
+const msSummary = await pool.query(`SELECT subject,title, pdf_data IS NOT NULL AS pdf, (SELECT count(*) FROM jsonb_object_keys(answer_key)) AS n, (SELECT count(*) FROM generate_series(1,45) AS g(i) WHERE answer_key ? (i::text)) AS numbered, NOT (answer_key ?| ARRAY['44','45']) AS upto43 FROM tests WHERE is_active AND ielts_section IS NULL AND jsonb_typeof(answer_key)='object'`);
 const msCounts = {};
 for (const row of msSummary.rows) {
   const timing=msTiming(row,Number(row.n));
@@ -793,6 +793,19 @@ for (const row of msSummary.rows) {
 }
 console.log('MS timing groups',JSON.stringify(msCounts));
 
+// Count only contiguous, PDF-backed exam sets, without recording answer keys or user data.
+const msCoverage = {};
+for (const row of msSummary.rows) {
+  const subject = row.subject.trim().toLowerCase();
+  if (!['matematika','tarix','kimyo','biologiya','fizika','ona tili va adabiyot','geografiya','ingliz tili'].includes(subject)) continue;
+  const stats = msCoverage[subject] ??= {active:0, pdf45:0, pdf43:0};
+  stats.active++;
+  if (row.pdf && +row.n===45 && +row.numbered===45) stats.pdf45++;
+  if (row.pdf && row.upto43 && +row.n===43 && +row.numbered===43) stats.pdf43++;
+}
+console.log('MS catalog coverage', JSON.stringify(msCoverage));
+const mathNumbers=msSummary.rows.filter(r=>r.pdf && +r.n===45 && +r.numbered===45 && /^MS ORIGINAL TEST-[0-9]+/i.test(r.title)).map(r=>Number(r.title.match(/[0-9]+/)[0])).sort((a,b)=>a-b);
+console.log('MS numbered sets',JSON.stringify(mathNumbers));
 let bot;
 if (TOKEN) {
   bot = new Bot(TOKEN);
