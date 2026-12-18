@@ -39,7 +39,7 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
   async function products(fresh=false){
     if(!fresh && cache && Date.now()<until)return cache;
     try{
-      const {gifts}=await getBot().api.raw.getAvailableGifts({});
+      const {gifts}=await getBot().api.raw.getAvailableGifts();
       cache=catalog(gifts);until=Date.now()+60000;return cache
     }catch{return catalog([])}
   }
@@ -91,7 +91,7 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
     const api=getBot()?.api.raw;
     const items=await products(true);
     let balance;
-    try{balance=(await api.getMyStarBalance({})).amount}catch{fail('Stars balansini tekshirib bo‘lmadi.')}
+    try{balance=(await api.getMyStarBalance()).amount}catch{fail('Stars balansini tekshirib bo‘lmadi.')}
     const o=await tx(pool,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(81422731)');
       const order=await one(c,"SELECT * FROM prize_orders WHERE id=$1 AND state='pending' FOR UPDATE",[id]);
