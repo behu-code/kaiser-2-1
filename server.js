@@ -807,8 +807,10 @@ if (TOKEN) {
   async function syncOpenMenu(chatId) {
     if (!WEBAPP_URL.startsWith('https://')) return;
     const scope = chatId == null ? {} : { chat_id: chatId };
-    const menu_button = { type: 'web_app', text: 'Open', web_app: { url: WEBAPP_URL } };
-    const matches = button => button.type === 'web_app' && button.text === 'Open' && new URL(button.web_app.url).href === new URL(WEBAPP_URL).href;
+    const target = new URL(WEBAPP_URL);
+    target.searchParams.set('menu', 'kaiser22');
+    const menu_button = { type: 'web_app', text: 'Open', web_app: { url: target.href } };
+    const matches = button => button.type === 'web_app' && button.text === 'Open' && new URL(button.web_app.url).href === target.href;
     try {
       const old = await bot.api.raw.getChatMenuButton(scope);
       if (matches(old)) {
@@ -820,7 +822,10 @@ if (TOKEN) {
         await new Promise(resolve => setTimeout(resolve, delay));
         const current = await bot.api.raw.getChatMenuButton(scope);
         if (matches(current)) break;
-        if (chatId == null) console.warn('Open menu returned', current.type, current.text === 'Open', current.web_app?.url?.startsWith(WEBAPP_URL));
+        if (chatId == null && current.web_app) {
+          const actual = new URL(current.web_app.url);
+          console.warn('Open menu returned', actual.hostname, target.hostname, actual.pathname === target.pathname, actual.search === target.search, actual.hash === target.hash, current.text === 'Open');
+        }
         if (delay === 5000) throw new Error('Menu mismatch');
       }
       if (chatId == null) console.log('Open menu updated and verified');
