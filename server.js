@@ -106,6 +106,9 @@ async function migrate() {
       answers JSONB,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS exam_seconds integer,
+      ADD COLUMN IF NOT EXISTS ms_split boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS ms_work jsonb;
     ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS draft_version INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS user_test_unlocks (
       telegram_id BIGINT NOT NULL REFERENCES users(telegram_id),
@@ -335,16 +338,48 @@ app.get('/api/me', requireUser, async (req, res) => {
   );
   res.json({ ...rows[0], admin: String(req.tgUser.id) === ADMIN_ID });
 });
+function msTiming(t, count) {
+  if (t.ielts_section) return null;
+  const subject = String(t.subject).trim().toLowerCase().replace(/\s+/g,' ');
+  const science = ['kimyo','biologiya','chemistry','biology','химия','биология'].includes(subject);
+  if (science) return count === 43 ? { seconds:10800, split:true } : null;
+  if (count !== 45 && !/(?:\bMS\b|milliy sertifikat)/i.test(t.title)) return null;
+  if (['tarix','tarix fani','history','история'].includes(subject)) return {seconds:5400};
+  if (['fizika','physics','физика','matematika','matematika milliy sertifikat','math','mathematics','математика','geografiya','geography','география'].includes(subject)) return {seconds:9000};
+  if (/^(?:ona tili|o.zbek tili|rus tili|qoraqalpoq tili)(?: va adabiyoti?)?$/.test(subject)) return {seconds:10800};
+  return null;
+}
+function phaseAnswers(a, incoming) {
+  if (!a.ms_split) return incoming;
+  const elapsed = a.db_now - a.started_at;
+  const saved = a.answers || {};
+  if (elapsed >= 10805000) return saved;
+  const out = {};
+  for (const n of Object.keys(a.answer_key)) {
+    const source = (Number(n) <= 40 ? elapsed < 6003000 : elapsed >= 6000000) ? incoming : saved;
+    if (Object.hasOwn(source,n)) out[n]=source[n];
+  }
+  return out;
+}
+function writtenWork(a,work) {
+  const elapsed = a.db_now - a.started_at;
+  if (!a.ms_split || elapsed < 6000000 || elapsed >= 10805000 || !work) return a.ms_work || {};
+  return Object.fromEntries(['41','42','43'].filter(n=>typeof work[n]==='string').map(n=>[n,work[n].slice(0,5000)]));
+}
 app.get('/api/tests', requireUser, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT t.id,t.title,t.subject,t.duration_seconds,t.coin_price,t.ielts_section,t.ielts_kind,
     CASE WHEN t.ielts_section IS NULL THEN (SELECT count(*)::int FROM jsonb_object_keys(t.answer_key)) ELSE (SELECT count(*)::int FROM jsonb_object_keys(COALESCE(t.ielts_key,'{}'::jsonb))) END AS question_count,
     EXISTS(SELECT 1 FROM test_attempts a WHERE a.test_id=t.id AND a.telegram_id=$1 AND a.status='in_progress'
-      AND a.started_at+t.duration_seconds*interval '1 second'>NOW()) AS resumable,
+      AND a.started_at+COALESCE(a.exam_seconds,t.duration_seconds)*interval '1 second'>NOW()) AS resumable,
     (t.coin_price=0 OR EXISTS(SELECT 1 FROM user_test_unlocks u WHERE u.telegram_id=$1 AND u.test_id=t.id)) AS unlocked
     FROM tests t WHERE t.is_active=true AND jsonb_typeof(t.answer_key)='object' AND (t.answer_key <> '{}'::jsonb OR t.ielts_section IS NOT NULL) ORDER BY t.id DESC`,
     [String(req.tgUser.id)],
   );
+  for (const row of rows) {
+    const rule = msTiming(row,Number(row.question_count));
+    if (rule) { row.duration_seconds = rule.seconds; row.ms_split = !!rule.split; }
+  }
   res.json(rows);
 });
 app.get('/api/tests/:id/pdf', requireUser, async (req, res) => {
@@ -373,7 +408,7 @@ app.post('/api/tests/:id/start', requireUser, async (req, res) => {
     const {
       rows: [t],
     } = await client.query(
-      `SELECT id,title,coin_price,duration_seconds,answer_key,pdf_data IS NOT NULL AS has_pdf
+      `SELECT id,title,subject,ielts_section,coin_price,duration_seconds,answer_key,pdf_data IS NOT NULL AS has_pdf
      FROM tests WHERE id=$1 AND is_active AND answer_key <> '{}'::jsonb FOR SHARE`,
       [id],
     );
@@ -390,23 +425,25 @@ app.post('/api/tests/:id/start', requireUser, async (req, res) => {
       return res.status(402).json({ error: 'Avval testni coin bilan oching.' });
     }
     await client.query(
-      `UPDATE test_attempts SET status='expired',elapsed_seconds=$3,submitted_at=started_at+$3::integer*interval '1 second'
-     WHERE telegram_id=$1 AND test_id=$2 AND status='in_progress' AND started_at+$3::integer*interval '1 second'<=clock_timestamp()`,
+      `UPDATE test_attempts SET status='expired',elapsed_seconds=COALESCE(exam_seconds,$3::integer),submitted_at=started_at+COALESCE(exam_seconds,$3::integer)*interval '1 second'
+     WHERE telegram_id=$1 AND test_id=$2 AND status='in_progress' AND started_at+COALESCE(exam_seconds,$3::integer)*interval '1 second'<=clock_timestamp()`,
       [uid, id, t.duration_seconds],
     );
     const {
       rows: [active],
     } = await client.query(
-      `SELECT id,started_at,answers,draft_version FROM test_attempts
+      `SELECT id,started_at,answers,draft_version,exam_seconds,ms_split,ms_work FROM test_attempts
      WHERE telegram_id=$1 AND test_id=$2 AND status='in_progress' ORDER BY started_at DESC LIMIT 1 FOR UPDATE`,
       [uid, id],
     );
+    const rule = msTiming(t,Object.keys(t.answer_key).length);
+    const split = !!rule?.split && Array.from({length:43},(_,i)=>i+1).every(n=>Object.hasOwn(t.answer_key,n));
     const a =
       active ||
       (
         await client.query(
-          'INSERT INTO test_attempts (telegram_id,test_id,started_at) VALUES ($1,$2,clock_timestamp()) RETURNING id,started_at,draft_version',
-          [uid, id],
+          'INSERT INTO test_attempts (telegram_id,test_id,started_at,exam_seconds,ms_split) VALUES ($1,$2,clock_timestamp(),$3,$4) RETURNING id,started_at,draft_version,exam_seconds,ms_split',
+          [uid, id,rule?.seconds ?? t.duration_seconds,split],
         )
       ).rows[0];
     const {
@@ -417,11 +454,12 @@ app.post('/api/tests/:id/start', requireUser, async (req, res) => {
       attempt_id: a.id,
       resumed: Boolean(active),
       started_at: a.started_at,
-      duration_seconds: t.duration_seconds,
-      remaining_ms: Math.max(0, a.started_at.getTime() + t.duration_seconds * 1000 - clock.now.getTime()),
+      duration_seconds: a.exam_seconds ?? t.duration_seconds,
+      ms_split: a.ms_split, ms_work: a.ms_work || {},
+      remaining_ms: Math.max(0, a.started_at.getTime() + (a.exam_seconds ?? t.duration_seconds) * 1000 - clock.now.getTime()),
       answers: a.answers || {},
       version: a.draft_version,
-      questions: questions(t.answer_key,t.title),
+      questions: questions(t.answer_key,t.title).map(q=>a.ms_split && q.n>=33 && q.n<=35 ? {...q,kind:'matching',letters:'ABCDEF'} : q),
       has_pdf: t.has_pdf,
     });
   } catch (e) {
@@ -442,7 +480,7 @@ app.put('/api/tests/:id/draft', requireUser, async (req, res) => {
   const {
     rows: [a],
   } = await pool.query(
-    `SELECT t.answer_key,t.title FROM test_attempts a JOIN tests t ON t.id=a.test_id
+    `SELECT t.answer_key,t.title,a.ms_split,a.ms_work,a.answers,a.started_at,clock_timestamp() AS db_now FROM test_attempts a JOIN tests t ON t.id=a.test_id
  WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3`,
     args,
   );
@@ -452,11 +490,11 @@ app.put('/api/tests/:id/draft', requireUser, async (req, res) => {
   const {
     rows: [saved],
   } = await pool.query(
-    `UPDATE test_attempts a SET answers=$4::jsonb,draft_version=draft_version+1
+    `UPDATE test_attempts a SET answers=$4::jsonb,ms_work=$6::jsonb,draft_version=draft_version+1
  FROM tests t WHERE a.id=$1 AND a.test_id=$2 AND a.telegram_id=$3 AND t.id=a.test_id
- AND a.status='in_progress' AND a.draft_version=$5 AND a.started_at+t.duration_seconds*interval '1 second'>clock_timestamp()
+ AND a.status='in_progress' AND a.draft_version=$5 AND a.started_at+COALESCE(a.exam_seconds,t.duration_seconds)*interval '1 second'>clock_timestamp()
  RETURNING draft_version`,
-    [...args, JSON.stringify(answers), version],
+    [...args, JSON.stringify(phaseAnswers(a,answers)), version, JSON.stringify(writtenWork(a,req.body.ms_work))],
   );
   if (!saved) {
     // A lost response can cause a repeat of the same already-committed save.
@@ -518,7 +556,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
       return res.status(400).json({ error: 'Javoblar formati noto‘g‘ri.' });
     }
     const elapsed = Math.max(0, Math.floor((a.db_now - a.started_at) / 1000));
-    if (elapsed > Number(a.duration_seconds) + 120) {
+    if (elapsed > Number(a.exam_seconds ?? a.duration_seconds) + 120) {
       await client.query(
         "UPDATE test_attempts SET status='expired',submitted_at=NOW(),elapsed_seconds=$1 WHERE id=$2",
         [elapsed, attemptId],
@@ -526,6 +564,7 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
       await client.query('COMMIT');
       return res.status(410).json({ error: 'Test vaqti tugagan.' });
     }
+    req.body.answers = phaseAnswers(a,req.body.answers);
     const result = grade(a.answer_key, req.body.answers);
     const percent = result.total ? (result.score / result.total) * 100 : 0;
     const previous = await client.query(
@@ -537,8 +576,8 @@ app.post('/api/tests/:id/submit', requireUser, async (req, res) => {
       .some((x) => x.trim());
     const earned = previous.rowCount || !answered ? 0 : coinsFor(result.score, result.total);
     await client.query(
-      `UPDATE test_attempts SET status='completed',submitted_at=NOW(),elapsed_seconds=$1,score=$2,total=$3,percent=$4,coins_earned=$5,answers=$6::jsonb WHERE id=$7`,
-      [elapsed, result.score, result.total, percent, earned, JSON.stringify(req.body.answers), attemptId],
+      `UPDATE test_attempts SET status='completed',submitted_at=NOW(),elapsed_seconds=$1,score=$2,total=$3,percent=$4,coins_earned=$5,answers=$6::jsonb,ms_work=$8::jsonb WHERE id=$7`,
+      [elapsed, result.score, result.total, percent, earned, JSON.stringify(req.body.answers), attemptId, JSON.stringify(writtenWork(a,req.body.ms_work))],
     );
     if (earned > 0) {
       await client.query('UPDATE users SET coins=coins+$1 WHERE telegram_id=$2', [earned, uid]);
@@ -592,7 +631,7 @@ app.get('/api/practice-verify/:attemptId',async(req,res)=>{
 app.get('/api/history', requireUser, async (req, res) => {
   const { rows } = await pool.query(
     `SELECT a.id,a.test_id,a.started_at,a.submitted_at,a.elapsed_seconds,a.score,a.total,a.percent,a.coins_earned,
-    CASE WHEN a.status='in_progress' AND a.started_at+t.duration_seconds*interval '1 second'<=NOW() THEN 'expired' ELSE a.status END AS status,t.title,t.subject
+    CASE WHEN a.status='in_progress' AND a.started_at+COALESCE(a.exam_seconds,t.duration_seconds)*interval '1 second'<=NOW() THEN 'expired' ELSE a.status END AS status,t.title,t.subject
     FROM test_attempts a JOIN tests t ON t.id=a.test_id WHERE a.telegram_id=$1 ORDER BY a.started_at DESC LIMIT 100`,
     [String(req.tgUser.id)],
   );
@@ -709,11 +748,12 @@ app.get('/api/admin/overview', requireUser, requireAdmin, async (_req, res) => {
 app.get('/api/admin/attempts', requireUser, requireAdmin, async (_req, res) => {
   const { rows } =
     await pool.query(`SELECT a.id,u.telegram_id,u.first_name,u.username,t.title,a.started_at,a.submitted_at,a.elapsed_seconds,a.score,a.total,a.percent,a.coins_earned,
-    CASE WHEN a.status='in_progress' AND a.started_at+t.duration_seconds*interval '1 second'<=NOW() THEN 'expired' ELSE a.status END AS status
+    CASE WHEN a.status='in_progress' AND a.started_at+COALESCE(a.exam_seconds,t.duration_seconds)*interval '1 second'<=NOW() THEN 'expired' ELSE a.status END AS status
     FROM test_attempts a JOIN users u ON u.telegram_id=a.telegram_id JOIN tests t ON t.id=a.test_id ORDER BY a.started_at DESC LIMIT 1000`);
   res.json(rows);
 });
 platform({
+  msTiming,
   app,
   pool,
   requireUser,
@@ -742,6 +782,16 @@ await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
 await upgradeAi(pool);
+const msSummary = await pool.query(`SELECT subject,title, (SELECT count(*) FROM jsonb_object_keys(answer_key)) AS n FROM tests WHERE is_active AND ielts_section IS NULL AND jsonb_typeof(answer_key)='object'`);
+const msCounts = {};
+for (const row of msSummary.rows) {
+  const timing=msTiming(row,Number(row.n));
+  if(timing) {
+    const key=timing.split?'100+80':String(timing.seconds/60);
+    msCounts[key]=(msCounts[key]||0)+1;
+  }
+}
+console.log('MS timing groups',JSON.stringify(msCounts));
 
 let bot;
 if (TOKEN) {
