@@ -73,7 +73,7 @@ async function rewards(db, id) {
   const stats = await one(
     db,
     `SELECT COUNT(*) FILTER(WHERE best>=50)::int passed,COUNT(*) FILTER(WHERE best>=80)::int high,COUNT(*) FILTER(WHERE best=100)::int perfect FROM
- (SELECT max(percent) best FROM test_attempts WHERE telegram_id=$1 AND status='completed' GROUP BY test_id) s`,
+ (SELECT DISTINCT ON (test_id) percent AS best FROM test_attempts WHERE telegram_id=$1 AND status='completed' ORDER BY test_id,submitted_at,id) s`,
     [id],
   );
   const claims = (await db.query('SELECT reward FROM reward_claims WHERE telegram_id=$1', [id])).rows;

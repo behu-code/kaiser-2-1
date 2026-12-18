@@ -418,7 +418,7 @@ async function renderShop() {
       return;
     }
     notice.textContent =
-      'Coin faqat KAISER testlarini ochish uchun ishlatiladi. Pulga almashtirilmaydi. To‘lov tasdiqlangach coin hisobga tushadi. Qaytarish va yordam uchun botga /paysupport yozing. Voyaga yetmaganlar ota-ona roziligi bilan xarid qilishlari kerak.';
+      'Coin testlar va admin tasdiqlaydigan sovrinlar uchun. Sovrinlar budjetga bog‘liq, yuborish kafolatlanmaydi. Pulga almashtirilmaydi. To‘lov tasdiqlangach coin hisobga tushadi. Qaytarish va yordam uchun botga /paysupport yozing. Voyaga yetmaganlar ota-ona roziligi bilan xarid qilishlari kerak.';
     (config.star_packages || []).forEach((pack) => {
       const c = document.createElement('article');
       c.className = 'test-card';
@@ -614,11 +614,12 @@ async function loadRewards() {
   $('ledger').replaceChildren();
   try {
     const [items, ledger, me] = await Promise.all([api('/api/rewards'), api('/api/coins'), api('/api/me')]);
+    loadPrizes();
     currentUser = me;
     $('coinBalance').textContent = $('statCoins').textContent = me.coins;
     const done = items.filter((x) => x.claimed).length;
     $('missionHero').innerHTML =
-      `<div><div class="eyebrow">JAMI BALANS</div><strong>◈ ${me.coins} coin</strong><p>Har bir testning birinchi yakunlangan urinishida darajaga qarab 2–12 coin. Arcade bilim o‘yinlari uchun kuniga jami 1 coin.</p></div><div class="coinArt"><svg><use href="#crown"/></svg></div>`;
+      `<div><div class="eyebrow">JAMI BALANS</div><strong>◈ ${me.coins} coin</strong><p>C va C+ · 1 coin, B va B+ · 2 coin, A va A+ · 3 coin. Sertifikatsiz natija · 0. Coin va yutuqlar uchun faqat birinchi yakunlangan urinish hisoblanadi. Arcade bilim o‘yinlari uchun kuniga jami 1 coin.</p></div><div class="coinArt"><svg><use href="#crown"/></svg></div>`;
     $('claimTotal').textContent = done + ' / ' + items.length + ' OLINDI';
     items.forEach((item, i) => {
       const ready = item.progress === item.target && !item.claimed;
@@ -657,3 +658,70 @@ $('bonus').onclick = $('resultRewards').onclick = loadRewards;
 
 
 
+
+let prizeLoad=0;
+async function loadPrizes(){
+  const version=++prizeLoad, root=$('prizes');
+  root.textContent='Sovrinlar yuklanmoqda…';
+  const add=(parent,tag,text,cls='')=>{
+    const el=document.createElement(tag);
+    el.className=cls;el.textContent=text;parent.append(el);return el
+  };
+  function action(parent,label,message,url,body,primary=false){
+    const b=add(parent,'button',label,(primary?'primary-btn':'secondary-btn')+' full');
+    b.style.marginTop='8px';
+    b.onclick=async()=>{
+      if(!confirm(message))return;
+      b.disabled=true;
+      try{
+        const result=await api(url,{method:'POST',body:JSON.stringify(body)});
+        toast(result.state?states[result.state]:'So‘rov qabul qilindi. Coin hali yechilmadi.')
+      }catch(e){toast(e.message)}
+      await loadRewards()
+    }
+    return b
+  }
+  const states={pending:'Tasdiq kutilmoqda',rejected:'Rad etildi',sending:'Yuborilmoqda',sent:'Yuborildi',returned:'Coin qaytarildi',review:'Telegram javobi tekshirilmoqda'};
+  try{
+    const data=await api('/api/prizes');
+    if(version!==prizeLoad)return;
+    root.replaceChildren();
+    const title=t=>{const h=add(root,'div','','section-head');add(h,'h3',t)};
+    if(isAdmin){
+      title('Admin · Sovrin so‘rovlari');
+      add(root,'p','Qolgan budjet · '+data.budget+' ⭐. Qaytarilmagan Stars tushumining 50% gacha.','notice');
+    }
+    if(data.orders.length){
+      const list=add(root,'div','','test-grid');
+      for(const o of data.orders){
+        const card=add(list,'article','','test-card');
+        add(card,'h4','#'+o.id+' · '+o.title);
+        add(card,'p',o.price+' ◈ · '+states[o.state]+' · '+fmtDate(o.created_at));
+        if(!isAdmin)continue;
+        add(card,'p','Telegram ID '+o.telegram_id+' · '+o.stars+' ⭐');
+        const url='/api/admin/prizes/'+o.id;
+        if(o.state==='pending'){
+          action(card,'Tasdiqlash · '+o.stars+' ⭐',o.telegram_id+' ga '+o.title+' yuborilsinmi? Botdan '+o.stars+' ⭐ va foydalanuvchidan '+o.price+' coin yechiladi.',url,{action:'approve'},true);
+          action(card,'Rad etish','So‘rov rad etilsinmi? Coin yechilmaydi.',url,{action:'reject'})
+        }else if(o.state==='review'||o.stale){
+          add(card,'p','Telegram tranzaksiyasini tekshiring. Qayta yuborilmaydi.');
+          action(card,'Yetkazilgan','Sovrin yetkazilgani tekshirildimi?',url,{action:'sent'});
+          action(card,'Coinni qaytarish','Sovrin yetkazilmaganiga ishonchingiz komilmi?',url,{action:'returned'})
+        }
+      }
+    }
+    add(root,'p','Coin faqat admin tasdiqlaganda yechiladi. Bir vaqtda bitta so‘rov yuborish mumkin. Gift’ni Stars’ga almashtirib bo‘lmaydi.','notice');
+    for(const [prefix,name] of [['g','Telegram Gifts'],['p','Telegram Premium']]){
+      title(name);
+      const grid=add(root,'div','','test-grid');
+      for(const i of data.items.filter(x=>x.sku.startsWith(prefix))){
+        const card=add(grid,'article','','test-card');
+        add(card,'h4',i.title);add(card,'p',i.price.toLocaleString('en-US')+' ◈');
+        const pending=data.orders.some(o=>String(o.telegram_id)===String(currentUser?.telegram_id)&&['pending','sending','review'].includes(o.state));
+        const why=!i.available?'Budjet kutilmoqda':pending?'So‘rov mavjud':currentUser?.coins<i.price?'Coin yetmaydi':'';
+        action(card,why||'So‘rov yuborish',i.title+' uchun '+i.price+' coin sarflashga rozimisiz? Tasdiqlanguncha balansingizni saqlang.','/api/prizes',{sku:i.sku,price:i.price},!why).disabled=!!why
+      }
+      if(!grid.childElementCount)add(grid,'p','Sovg‘alar hozircha mavjud emas.','notice')
+    }
+  }catch(e){if(version===prizeLoad)root.textContent=e.message}
+}

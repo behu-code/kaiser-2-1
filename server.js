@@ -1,3 +1,4 @@
+import {installPrizes,prizeRoutes} from './prizes.js';
 import {upgradeAi,aiRoutes} from './kaiser-ai.js';
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
 import fs from 'node:fs';
@@ -285,13 +286,13 @@ function kaiserScore(correct,total) {
 }
 
 function coinsFor(correct,total) {
-  return ({C:2,'C+':4,B:6,'B+':8,A:10,'A+':12})[kaiserScore(correct,total).level] ?? 0;
+  return ({C:1,'C+':1,B:2,'B+':2,A:3,'A+':3})[kaiserScore(correct,total).level] ?? 0;
 }
 
 const STAR_PACKAGES = [
-  { id: 'starter', title: 'Starter', coins: 100, stars: 25 },
-  { id: 'plus', title: 'Plus', coins: 500, stars: 100 },
-  { id: 'pro', title: 'Pro', coins: 1200, stars: 200 },
+  { id: 'starter', title: 'Starter', coins: 50, stars: 25 },
+  { id: 'plus', title: 'Plus', coins: 220, stars: 100 },
+  { id: 'pro', title: 'Pro', coins: 480, stars: 200 },
 ];
 app.get('/api/config', async (_req, res) =>
   res.json({
@@ -764,6 +765,7 @@ platform({
   getBot: () => bot,
   packages: STAR_PACKAGES,
 });
+prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot:()=>bot});
 gamesRoutes({app,pool,requireUser});
 satRoutes({app,pool,requireUser});
 officialSatRoutes({app,pool,requireUser});
@@ -778,6 +780,7 @@ app.use((err, _req, res, _next) => {
 
 await migrate();
 await upgrade(pool);
+await installPrizes(pool);
 await upgradeGames(pool);
 await upgradeSat(pool);
 await upgradeOfficialSat(pool);
@@ -846,7 +849,7 @@ if (TOKEN) {
   }));
   bot.command('terms', (ctx) =>
     ctx.reply(
-      'Coin faqat KAISER ichida test ochish uchun. Pulga aylantirilmaydi. Narx Stars hisobida ko‘rsatiladi. To‘lov tasdiqlangach coin beriladi. Xarid yoki pulni qaytarish haqida savol bo‘lsa /paysupport orqali yozing.',
+      'Coin testlar va admin tasdiqlaydigan sovrinlar uchun. Sovrinlar budjetga bog‘liq. Pulga aylantirilmaydi. Narx Stars hisobida ko‘rsatiladi. To‘lov tasdiqlangach coin beriladi. Xarid yoki pulni qaytarish haqida savol bo‘lsa /paysupport orqali yozing.',
     ),
   );
   bot.command('paysupport', async (ctx) => {
