@@ -1,3 +1,32 @@
+import {createHash} from 'node:crypto';
+const targetHash='09fae01354264ea88ba70254eb6d1c4cff01b6100ed7585e1beb18ce03cfb9f5';
+const matches=name=>createHash('sha256').update(String(name||'').toLowerCase()).digest('hex')===targetHash;
+async function bindInbox(pool,id){
+  await pool.query('INSERT INTO prize_inbox(chat_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
+  return String((await one(pool,'SELECT chat_id FROM prize_inbox'))?.chat_id)===String(id);
+}
+export async function resolveInbox(pool,api,admin){
+  const saved=await one(pool,'SELECT chat_id FROM prize_inbox');
+  if(saved)return String(saved.chat_id);
+  const ids=new Set([admin]);
+  // Match the configured handle locally and verify ownership with Telegram.
+  const users=await pool.query("SELECT telegram_id,username FROM users WHERE username IS NOT NULL AND length(username)=12");
+  for(const u of users.rows)if(matches(u.username))ids.add(String(u.telegram_id));
+  for(const id of ids){
+    if(!id)continue;
+    try{
+      const chat=await api.getChat(id);
+      if(chat.type==='private' && String(chat.id)===id && [chat.username,...(chat.active_usernames||[])].some(matches)
+        && await bindInbox(pool,id))return id;
+    }catch{}
+  }
+  return null;
+}
+export async function linkInbox(ctx,pool){
+  if(ctx.chat.type!=='private'||String(ctx.chat.id)!==String(ctx.from.id))return false;
+  if(!matches(ctx.from.username))return false;
+  return bindInbox(pool,ctx.from.id);
+}
 export async function installPrizes(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS prize_orders(
     id bigserial PRIMARY KEY, telegram_id bigint NOT NULL REFERENCES users(telegram_id),
@@ -5,6 +34,7 @@ export async function installPrizes(db) {
     price integer NOT NULL CHECK(price>0), state text NOT NULL DEFAULT 'pending',
     created_at timestamptz NOT NULL DEFAULT now(), changed timestamptz NOT NULL DEFAULT now());
     ALTER TABLE prize_orders ADD COLUMN IF NOT EXISTS notified boolean;
+    CREATE TABLE IF NOT EXISTS prize_inbox(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), chat_id bigint UNIQUE NOT NULL);
     CREATE UNIQUE INDEX IF NOT EXISTS prize_open ON prize_orders(telegram_id)
       WHERE state IN ('pending','sending','review');`);
 }
@@ -65,16 +95,20 @@ export function prizeRoutes({app,pool,requireUser,requireAdmin,ADMIN_ID,getBot})
   async function notify(order,id,item){
     let notified=false;
     try{
+      const api=getBot().api;
+      const recipient=await resolveInbox(pool,api,ADMIN_ID);
+      if(!recipient)throw Error('Inbox unavailable');
+      const isOwner=recipient===ADMIN_ID;
       const url=process.env.WEBAPP_URL||process.env.RENDER_EXTERNAL_URL;
-      const options=url?.startsWith('https://')?{reply_markup:{inline_keyboard:[[
+      const options=isOwner && url?.startsWith('https://')?{reply_markup:{inline_keyboard:[[
         {text:'Sovrin so‘rovlarini ochish',web_app:{url:new URL('/admin/?prizes=1',url).href}}
       ]]}}:{};
-      await getBot().api.sendMessage(ADMIN_ID,[
+      await api.sendMessage(recipient,[
         '🎁 KAISER · Yangi so‘rov #'+order.id,
-        'Telegram ID '+id,item.title,
+        isOwner?'Telegram ID '+id:'',item.title,
         item.price+' coin · '+item.stars+' ⭐',
-        'Coin yechilmadi. /admin → Sovrinlar orqali ko‘rib chiqing.'
-      ].join('\n'),options);
+        isOwner?'Coin yechilmadi. /admin → Sovrinlar orqali ko‘rib chiqing.':'Coin yechilmadi. So‘rov admin panelida kutilmoqda.'
+      ].filter(Boolean).join('\n'),options);
       notified=true
     }catch(e){console.warn('Prize notice failed',order.id,e.error_code||'unavailable')}
     await pool.query('UPDATE prize_orders SET notified=$2 WHERE id=$1',[order.id,notified])

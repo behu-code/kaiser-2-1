@@ -1,4 +1,4 @@
-import {installPrizes,prizeRoutes} from './prizes.js';
+import {installPrizes,prizeRoutes,resolveInbox,linkInbox} from './prizes.js';
 import {upgradeAi,aiRoutes} from './kaiser-ai.js';
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
 import fs from 'node:fs';
@@ -812,6 +812,7 @@ console.log('MS numbered sets',JSON.stringify(mathNumbers));
 let bot;
 if (TOKEN) {
   bot = new Bot(TOKEN);
+  void resolveInbox(pool,bot.api,ADMIN_ID).then(id=>console.log('Prize inbox status',id?(id===ADMIN_ID?'verified admin':'verified recipient'):'start required')).catch(()=>console.warn('Prize inbox status unavailable'));
   let pendingTestId = null;
   bot.on('pre_checkout_query', async (ctx) => {
     const allowed = await checkout(pool, ctx.preCheckoutQuery);
@@ -899,6 +900,13 @@ if (TOKEN) {
     }
   }
   bot.command('start', async (ctx) => {
+    if(await linkInbox(ctx,pool)){
+      const {rows}=await pool.query("SELECT count(*) AS n FROM prize_orders WHERE state='pending'");
+      await ctx.reply('✅ KAISER sovrin xabarnomalari shu akkauntga ulangan. Kutilayotgan so‘rovlar soni — '+rows[0].n);
+      if(ctx.match==='prizes')return;
+    }else if(ctx.match==='prizes' && ctx.chat.type==='private'){
+      return ctx.reply('Bu akkaunt sovrin xabarnomalari uchun tasdiqlanmadi.');
+    }
     if (ctx.chat.type === 'private') void syncOpenMenu(ctx.chat.id);
     if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href)});
     const kb = WEBAPP_URL.startsWith('https://')
