@@ -239,8 +239,8 @@ async function saveUser(tgUser) {
   );
   return !rows[0].is_blocked || String(tgUser.id) === ADMIN_ID;
 }
-const REQUIRED_CHANNELS = ['@xasanov_team', '@musurmonov_b'];
-const SUBSCRIPTION_ERROR = 'Davom etish uchun @xasanov_team va @musurmonov_b kanallariga obuna bo‘ling. Botda /start yuboring va obunani tekshiring.';
+const REQUIRED_CHANNELS = ['@xasanov_team'];
+const SUBSCRIPTION_ERROR = 'Davom etish uchun @xasanov_team kanaliga obuna bo‘ling. Botda /start yuboring va obunani tekshiring.';
 async function hasRequiredSubscription(id) {
   if (ADMIN_ID && String(id) === ADMIN_ID) return true;
   if (!bot) return false;
@@ -254,7 +254,6 @@ async function hasRequiredSubscription(id) {
 }
 function subscriptionKeyboard() {
   return new InlineKeyboard().url('➕ Xasanov Team','https://t.me/xasanov_team').row()
-    .url('➕ Musurmonov','https://t.me/musurmonov_b').row()
     .text('✅ Obunani tekshirish','check_subscription');
 }
 
@@ -889,7 +888,7 @@ if (TOKEN) {
     return receiveHelp(ctx,pool,ADMIN_ID,WEBAPP_URL,ctx.match);
   });
   bot.callbackQuery('check_subscription', async ctx => {
-    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. Ikkala kanalga obuna bo‘ling.',show_alert:true});
+    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. @xasanov_team kanaliga obuna bo‘ling.',show_alert:true});
     await ctx.answerCallbackQuery({text:'Obuna tasdiqlandi!'});
     const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09') : undefined;
     await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
