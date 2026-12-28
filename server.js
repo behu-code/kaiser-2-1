@@ -793,6 +793,14 @@ app.use((err, _req, res, _next) => {
 
 await migrate();
 await upgrade(pool);
+{
+  const [title,html,key,notes]=JSON.parse(fs.readFileSync(new URL('./passage-rz19.json',import.meta.url),'utf8'));
+  const added=await pool.query(`INSERT INTO tests(title,subject,duration_seconds,coin_price,answer_key,ielts_section,ielts_kind,ielts_html,ielts_key,ielts_explanations)
+    SELECT $1::text,'IELTS',1200,0,'{}'::jsonb,'p3','reading',$2,$3::jsonb,$4::jsonb
+    WHERE NOT EXISTS (SELECT 1 FROM tests WHERE lower(title)=lower($1::text) AND ielts_section='p3')`,
+    [title,html,JSON.stringify(key),JSON.stringify(notes)]);
+  console.log('Reading Zone P3 RZ19 inserted:',added.rowCount);
+}
 await installPrizes(pool);
 await installHelp(pool);
 await installActivity(pool);
