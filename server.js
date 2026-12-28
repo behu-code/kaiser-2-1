@@ -239,24 +239,6 @@ async function saveUser(tgUser) {
   );
   return !rows[0].is_blocked || String(tgUser.id) === ADMIN_ID;
 }
-const REQUIRED_CHANNELS = ['@xasanov_team'];
-const SUBSCRIPTION_ERROR = 'Davom etish uchun @xasanov_team kanaliga obuna bo‘ling. Botda /start yuboring va obunani tekshiring.';
-async function hasRequiredSubscription(id) {
-  if (ADMIN_ID && String(id) === ADMIN_ID) return true;
-  if (!bot) return false;
-  try {
-    const members = await Promise.all(REQUIRED_CHANNELS.map(c => bot.api.getChatMember(c, Number(id))));
-    return members.every(m => ['creator','administrator','member'].includes(m.status) || (m.status === 'restricted' && m.is_member));
-  } catch (e) {
-    console.error('Subscription check failed:', e.error_code || e.name);
-    return false;
-  }
-}
-function subscriptionKeyboard() {
-  return new InlineKeyboard().url('➕ Xasanov Team','https://t.me/xasanov_team').row()
-    .text('✅ Obunani tekshirish','check_subscription');
-}
-
 function activityAuth(req) {
   const initUser = verifyTelegramInitData(req.get('x-telegram-init-data') || '');
   const sessionUser = verifySession((req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
@@ -266,7 +248,6 @@ async function requireUser(req, res, next) {
   const tgUser = activityAuth(req);
   if (!tgUser?.id) return res.status(401).json({ error: 'Telegram orqali botning Open tugmasidan kiring.' });
   try {
-    if (!(await hasRequiredSubscription(tgUser.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'});
     if (!(await saveUser(tgUser)))
       return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     req.tgUser = tgUser;
@@ -310,7 +291,6 @@ app.post('/api/auth/widget', async (req, res) => {
   const user = verifyWidgetLogin(req.body || {});
   if (!user?.id) return res.status(401).json({ error: 'Telegram login tekshiruvdan o‘tmadi.' });
   try {
-    if (!(await hasRequiredSubscription(user.id))) return res.status(403).json({error: SUBSCRIPTION_ERROR, code: 'SUBSCRIPTION_REQUIRED'});
     if (!(await saveUser(user)))
       return res.status(403).json({ error: 'Profilingiz bloklangan. Administrator bilan bog‘laning.' });
     res.json({ token: makeSession(user), user, admin: String(user.id) === ADMIN_ID });
@@ -904,10 +884,9 @@ if (TOKEN) {
     return receiveHelp(ctx,pool,ADMIN_ID,WEBAPP_URL,ctx.match);
   });
   bot.callbackQuery('check_subscription', async ctx => {
-    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.answerCallbackQuery({text:'Obuna tasdiqlanmadi. @xasanov_team kanaliga obuna bo‘ling.',show_alert:true});
-    await ctx.answerCallbackQuery({text:'Obuna tasdiqlandi!'});
+    await ctx.answerCallbackQuery({text:'Majburiy obuna olib tashlangan.'});
     const kb = WEBAPP_URL.startsWith('https://') ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09') : undefined;
-    await ctx.reply('✅ Obuna tasdiqlandi! KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
+    await ctx.reply('KAISER platformasiga xush kelibsiz.', {reply_markup:kb});
   });
   async function syncOpenMenu(chatId) {
     if (!WEBAPP_URL.startsWith('https://')) return;
@@ -946,7 +925,6 @@ if (TOKEN) {
       return ctx.reply('Bu akkaunt sovrin xabarnomalari uchun tasdiqlanmadi.');
     }
     if (ctx.chat.type === 'private') void syncOpenMenu(ctx.chat.id);
-    if (!(await hasRequiredSubscription(ctx.from.id))) return ctx.reply('🔒 ' + SUBSCRIPTION_ERROR, {reply_markup:subscriptionKeyboard().row().url('Maxfiylik siyosati', new URL('/privacy.html', WEBAPP_URL).href).row().url('KAISER Help','https://t.me/mansurov1c09')});
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09')
       : undefined;
