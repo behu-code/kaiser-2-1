@@ -12,7 +12,7 @@ let satOfficialCount = 0;
 let selectedSubject = null;
 let ieltsSection = 'p1';
 let ieltsOpen = null;
-const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['mock','Mock · Reading / Listening']];
+const ieltsSections = [['p1','Passage 1'],['p2','Passage 2'],['p3','Passage 3'],['listening','Listening'],['mock','Mock']];
 const subjects = window.KaiserSubjects;
 const views = ['dashboard', 'leaderboard', 'history', 'shop', 'profile', 'rewards', 'exam', 'ieltsPractice', 'result', 'games', 'gameplay', 'satExam', 'satOfficial', 'kaiserAI'];
 function showView(id) {
@@ -258,12 +258,12 @@ function renderTests() {
     const group=$('ieltsSections');group.replaceChildren();
     for(const [key,label] of ieltsSections){
       const b=document.createElement('button');b.type='button';b.className='ielts-tab';b.setAttribute('aria-pressed',String(key===ieltsSection));
-      b.textContent=label+' · '+allSubjectTests.filter(t=>(t.ielts_section||'mock')===key).length;
+      b.textContent=label+' · '+allSubjectTests.filter(t=>(t.ielts_kind==='listening'?'listening':t.ielts_section||'mock')===key).length;
       b.onclick=()=>{ieltsSection=key;$('search').value='';$('filter').value='all';renderTests();};group.append(b);
     }
     const history=document.createElement('button');history.type='button';history.className='ielts-tab';history.textContent='IELTS natijalarim';history.onclick=loadIeltsHistory;group.append(history);
   }
-  const subjectTests=isIelts?allSubjectTests.filter(t=>(t.ielts_section||'mock')===ieltsSection):allSubjectTests;
+  const subjectTests=isIelts?allSubjectTests.filter(t=>(t.ielts_kind==='listening'?'listening':t.ielts_section||'mock')===ieltsSection):allSubjectTests;
   const tests = subjectTests
     .filter(
       (t) =>
@@ -291,7 +291,20 @@ function renderTests() {
     card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(subjects.canonical(t.subject))}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
  <h4>${escapeHtml(t.title)}</h4><p>${t.ielts_section ? (t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML'+(t.question_count?' · '+t.question_count+' ta savol':'') : t.question_count+' ta savol'} · ${t.ms_split ? "100 + 80" : Math.round(t.duration_seconds / 60)} daqiqa</p>
  <button class="primary-btn full">${t.unlocked ? (t.resumable ? 'Davom ettirish' : 'Testni boshlash') : `${t.coin_price} coin bilan ochish`} <span aria-hidden="true">→</span></button>`;
-    card.querySelector('button').onclick = () => (t.unlocked ? (t.ielts_section?openIelts(t):startTest(t)) : unlockTest(t));
+    if(t.rz!=null){
+      card.querySelector('p').textContent='Reading Zone · '+(t.ielts_kind==='mixed'?'Full Mock':t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML';
+      card.querySelector('button').onclick=async()=>{
+        const btn=card.querySelector('button');btn.disabled=true;
+        try{
+          const data=await api('/api/rz/test/'+t.rz);
+          if(data.url){if(tg?.openTelegramLink)tg.openTelegramLink(data.url);else window.location.assign(data.url);return}
+          ieltsOpen={id:t.id,fields:[],nonce:crypto.randomUUID()};
+          $('ieltsFrame').hidden=false;$('ieltsFrame').setAttribute('sandbox','allow-scripts allow-modals allow-downloads');
+          $('ieltsTitle').textContent=t.title;$('ieltsSave').hidden=true;$('ieltsResult').hidden=true;$('ieltsAudio').hidden=true;
+          $('ieltsFrame').srcdoc=data.html;showView('ieltsPractice')
+        }catch(e){alert(e.message)}finally{btn.disabled=false}
+      }
+    }else card.querySelector('button').onclick = () => (t.unlocked ? (t.ielts_section?openIelts(t):startTest(t)) : unlockTest(t));
     box.appendChild(card);
   });
 }
@@ -361,7 +374,7 @@ async function openIelts(t){
 function closeIelts(){
   if(!ieltsOpen)return;
   clearTimeout(ieltsOpen.timeout);ieltsOpen=null;
-  $('ieltsFrame').srcdoc='';const a=$('ieltsAudio');a.pause();a.removeAttribute('src');a.load();
+  $('ieltsFrame').setAttribute('sandbox','allow-scripts');$('ieltsFrame').srcdoc='';const a=$('ieltsAudio');a.pause();a.removeAttribute('src');a.load();
   showView('dashboard');renderTests();
 }
 $('ieltsExit').onclick=closeIelts;

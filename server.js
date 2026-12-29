@@ -367,6 +367,7 @@ app.get('/api/tests', requireUser, async (req, res) => {
     const rule = msTiming(row,Number(row.question_count));
     if (rule) { row.duration_seconds = rule.seconds; row.ms_split = !!rule.split; }
   }
+  if(readingReady)rows.push(...await readingReady.list().catch(()=>[]));
   res.json(rows);
 });
 app.get('/api/tests/:id/pdf', requireUser, async (req, res) => {
@@ -821,7 +822,7 @@ for (const row of msSummary.rows) {
 console.log('MS catalog coverage', JSON.stringify(msCoverage));
 const mathNumbers=msSummary.rows.filter(r=>r.pdf && +r.n===45 && +r.numbered===45 && /^MS ORIGINAL TEST-[0-9]+/i.test(r.title)).map(r=>Number(r.title.match(/[0-9]+/)[0])).sort((a,b)=>a-b);
 console.log('MS numbered sets',JSON.stringify(mathNumbers));
-let bot;
+let bot,readingReady;
 if (TOKEN) {
   bot = new Bot(TOKEN);
   registerActivity(bot,pool);
@@ -848,7 +849,7 @@ if (TOKEN) {
   });
   bot.on('message:refunded_payment', (ctx) => refund(pool, ctx.msg.refunded_payment));
   const admin = (ctx) => ctx.chat?.type === 'private' && ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
-  const readingReady=installReadingZone(bot,pool,admin,TOKEN);
+  readingReady=installReadingZone(bot,pool,admin,TOKEN,app,requireUser);
   registerBalance(bot,pool,admin);
   registerHelp(bot,pool,ADMIN_ID,WEBAPP_URL,kaiserScore);
   void liveStars(bot).then(r=>console.log('Stars balance API',r?'available':'unavailable'));
