@@ -1,3 +1,4 @@
+import * as disk from 'node:fs/promises';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import { gunzipSync, brotliDecompressSync } from 'node:zlib';
@@ -41,14 +42,26 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
     await pool.query('CREATE TABLE IF NOT EXISTS rz_extras(item integer PRIMARY KEY, meta jsonb NOT NULL, body bytea)');
     return true;
   }).catch(()=>false);
-  const extraRows=async()=>(await pool.query('SELECT meta FROM rz_extras ORDER BY item')).rows.map(r=>r.meta);
+  const staged=new Map(), pathFor=id=>'/tmp/rz-'+hashes[id];
+  const extraRows=async()=>[...staged.values(),...(await pool.query('SELECT meta FROM rz_extras ORDER BY item')).rows.map(r=>r.meta)];
   async function catalog(){
     const base=await pack();
     if(!base||!await dbReady)return null;
     const extras=await extraRows();
     return {rows:[...base.rows,...extras],file:async (r,raw=false)=>{
       if(r.g!==undefined)return base.file(r,raw);
-      const result=await pool.query('SELECT body FROM rz_extras WHERE item=$1',[r.id]);
+      let bytes;
+      if(staged.has(r.id))bytes=await disk.readFile(pathFor(r.id));
+      else {
+        const chunks=[];
+        for(let start=1;start<45000000;start+=524288){
+          const b=(await pool.query('SELECT substring(body from $2::int for 524288) AS b FROM rz_extras WHERE item=$1',[r.id,start])).rows[0]?.b;
+          if(!b)throw Error('No file');
+          chunks.push(b);if(b.length<524288)break;
+        }
+        bytes=Buffer.concat(chunks);
+      }
+      const result={rows:[{body:bytes}]};
       if(!result.rows[0]?.body)throw Error('Missing attachment');
       const buf=gunzipSync(result.rows[0].body,{maxOutputLength:56000000});return raw?buf.toString():new InputFile(buf,r.name);
     }};
@@ -69,7 +82,7 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
     }
     res.json({html:await data.file(r,true)});
   });
-  app.get('/rz-batch',(_,res)=>res.type('html').send("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>KAISER · IELTS import</title>\n<style>body{font:17px/1.6 system-ui;background:#eef3fb;color:#112649;max-width:750px;margin:7vh auto;padding:20px}section{background:white;padding:25px;border-radius:20px}input,button{display:block;margin:18px 0;max-width:100%}button{padding:12px;border:0;background:#122954;color:white;border-radius:10px}pre{white-space:pre-wrap}</style>\n<section><b>KAISER / READING ZONE</b><h1>IELTS testlari</h1>Fayllarni botga qo‘shish va @ReadingCD kanaliga alohida yuborish. Takrorlar o‘tkazib yuboriladi.\n<input type=file multiple id=files><button id=check>Holatni tekshirish</button><button id=send>Import va nashrni boshlash</button><pre id=progress></pre><pre id=state></pre></section>\n<script>\nlet key;\nasync function post(path,data){\n const res=await fetch('/rz-batch/'+path,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Import':key},body:data});\n if(!res.ok)throw Error(path+' HTTP '+res.status+' '+(await res.text()).slice(0,100));\n return res.json()\n}\nasync function status(){let r=await post('status');state.textContent=JSON.stringify(r,null,2);return r}\nasync function auth(){\n const f=[...files.files].find(f=>f.name.endsWith('.auth'));\n if(!f)throw Error('Import kalitini tanlang');\n key=Array.from(new Uint8Array(await f.arrayBuffer()),n=>n.toString(16).padStart(2,'0')).join('');\n return status()\n}\ncheck.onclick=()=>auth().catch(e=>state.textContent=e.message);\nsend.onclick=async()=>{\n send.disabled=true;\n try{\n const st=await auth();let loaded=new Set(st.loaded);\n for(const f of [...files.files].sort((a,b)=>a.name.localeCompare(b.name))){\n if(f.name.endsWith('.rz')&&!st.reading){progress.textContent='Reading yuklanmoqda';await post('reading',f);await status()}\n if(!f.name.endsWith('.pack'))continue;\n let p=0;\n while(p<f.size){\n let size=new DataView(await f.slice(p,p+4).arrayBuffer()).getUint32(0);p+=4;\n const data=f.slice(p,p+size);p+=size;\n const len=new DataView(await data.slice(0,4).arrayBuffer()).getUint32(0);\n let meta=JSON.parse(await data.slice(4,len+4).text());\n if(loaded.has(meta.id))continue;\n let r;do{\n progress.textContent=f.name+' · '+meta.title;\n r=await post('extra/'+meta.id,data);\n if(r.wait){await new Promise(done=>setTimeout(done,7000));await status()}\n }while(r.wait)\n loaded.add(meta.id);if(loaded.size%8===0)await status()\n }\n }\n progress.textContent='Fayllar qabul qilindi';await status()\n }catch(e){progress.textContent=e.message}finally{send.disabled=false}\n};\nsetInterval(()=>{if(key)status().catch(()=>{})},15000)\n</script>\n"));
+  app.get('/rz-batch',(_,res)=>res.type('html').send("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>KAISER · IELTS import</title>\n<style>body{font:17px/1.6 system-ui;background:#eef3fb;color:#112649;max-width:750px;margin:7vh auto;padding:20px}section{background:white;padding:25px;border-radius:20px}input,button{display:block;margin:18px 0;max-width:100%}button{padding:12px;border:0;background:#122954;color:white;border-radius:10px}pre{white-space:pre-wrap}</style>\n<section><b>KAISER / READING ZONE</b><h1>IELTS testlari</h1>Fayllarni botga qo‘shish va @ReadingCD kanaliga alohida yuborish. Takrorlar o‘tkazib yuboriladi.\n<input type=file multiple id=files><button id=check>Holatni tekshirish</button><button id=send>Import va nashrni boshlash</button><pre id=progress></pre><pre id=state></pre></section>\n<script>\nlet key;\nasync function post(path,data){\n const res=await fetch('/rz-batch/'+path,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Import':key},body:data});\n if(!res.ok)throw Error(path+' HTTP '+res.status+' '+(await res.text()).slice(0,100));\n return res.json()\n}\nasync function status(){let r=await post('status');state.textContent=JSON.stringify(r,null,2);return r}\nasync function auth(){\n const f=[...files.files].find(f=>f.name.endsWith('.auth'));\n if(!f)throw Error('Import kalitini tanlang');\n key=Array.from(new Uint8Array(await f.arrayBuffer()),n=>n.toString(16).padStart(2,'0')).join('');\n return status()\n}\ncheck.onclick=()=>auth().catch(e=>state.textContent=e.message);\nsend.onclick=async()=>{\n send.disabled=true;\n try{\n const st=await auth();let loaded=new Set(st.loaded);\n for(const f of [...files.files].sort((a,b)=>a.name.localeCompare(b.name))){\n if(f.name.endsWith('.rz')&&!st.reading){progress.textContent='Reading yuklanmoqda';await post('reading',f);await status()}\n if(!f.name.endsWith('.pack'))continue;\n let p=0;\n while(p<f.size){\n let size=new DataView(await f.slice(p,p+4).arrayBuffer()).getUint32(0);p+=4;\n const data=f.slice(p,p+size);p+=size;\n const len=new DataView(await data.slice(0,4).arrayBuffer()).getUint32(0);\n let meta=JSON.parse(await data.slice(4,len+4).text());\n if(loaded.has(meta.id))continue;\n let r;do{\n progress.textContent=f.name+' · '+meta.title;\n while((await status()).waiting>=4)await new Promise(done=>setTimeout(done,5000));\n r=await post('extra/'+meta.id,data);\n if(r.wait){await new Promise(done=>setTimeout(done,7000));await status()}\n }while(r.wait)\n loaded.add(meta.id);if(loaded.size%8===0)await status()\n }\n }\n progress.textContent='Fayllar qabul qilindi';await status()\n }catch(e){progress.textContent=e.message}finally{send.disabled=false}\n};\nsetInterval(()=>{if(key)status().catch(()=>{})},15000)\n</script>\n"));
   app.use('/rz-batch/',async(req,res,next)=>{
     if(createHash('sha256').update(Buffer.from((req.get('X-Import')||'').slice(0,64),'hex')).digest('hex')!==pin)return res.sendStatus(403);
     if(!await dbReady)return res.sendStatus(503);
@@ -80,7 +93,7 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
     const {rows:sent}=await pool.query('SELECT item,message_id FROM rz_deliveries WHERE batch=$1 ORDER BY message_id',[digest]);
     const items=await extraRows();
     const last=sent.filter(x=>x.message_id).at(-1);
-    res.json({reading:!!st,loaded:items.map(r=>r.id),running:st?.running??false,bot:(st?266:0)+items.length,posted:sent.filter(r=>r.message_id).length,last:last?.message_id||null,pending:sent.filter(r=>!r.message_id).map(r=>r.item),notice:lastError});
+    res.json({waiting:staged.size,reading:!!st,loaded:items.map(r=>r.id),running:st?.running??false,bot:(st?266:0)+items.length,posted:sent.filter(r=>r.message_id).length,last:last?.message_id||null,pending:sent.filter(r=>!r.message_id).map(r=>r.item),notice:lastError});
   });
   app.post('/rz-batch/reading',express.raw({limit:'10mb'}),async(req,res)=>{
     if(!Buffer.isBuffer(req.body)||createHash('sha256').update(req.body).digest('hex')!==digest)return res.sendStatus(400);
@@ -93,13 +106,12 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
     if(!Buffer.isBuffer(req.body)||createHash('sha256').update(req.body).digest('hex')!==hashes[id])return res.sendStatus(400);
     if(!await pack())return res.sendStatus(409);
     const len=req.body.readUInt32BE(0),meta=JSON.parse(req.body.subarray(4,len+4).toString());
-    const count=await pool.query('SELECT coalesce(sum(octet_length(body)),0) as bytes FROM rz_extras');
-    if(Number(count.rows[0].bytes)>120000000)return res.json({wait:true});
-    const saved=await pool.query('INSERT INTO rz_extras(item,meta,body) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,meta,req.body.subarray(len+4)]);
-    if(saved.rowCount){
-      await pool.query('UPDATE rz_library SET running=true WHERE batch=$1 AND NOT running AND (SELECT count(message_id) FROM rz_deliveries WHERE batch=$1)>=266',[digest]);
-      void run();
-    }
+    if((await extraRows()).some(r=>r.id===id))return res.json({ok:true});
+    if(staged.size>=4)return res.json({wait:true});
+    await disk.writeFile(pathFor(id),req.body.subarray(len+4),{mode:0o600});
+    staged.set(id,meta);
+    await pool.query('UPDATE rz_library SET running=true WHERE batch=$1 AND NOT running',[digest]);
+    void run();
     res.json({ok:true});
   });
 
@@ -159,16 +171,17 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
           if(!member.can_post_messages)return await pause('Botga Post Messages huquqi kerak');
         }
         const {rows}=await pool.query('SELECT item,message_id FROM rz_deliveries WHERE batch=$1',[digest]);
-        if(rows.some(x=>!x.message_id))return await pause('Yetkazilishi noaniq post bor. /rzstatus');
+        if(rows.some(x=>!x.message_id&&x.item!==135))return await pause('Yetkazilishi noaniq post bor. /rzstatus');
         const sent=new Set(rows.map(r=>r.item));
         const extras=await extraRows();
         const row=extras.find(r=>!sent.has(r.id))||data.rows.find(r=>!sent.has(r.id));
         if(!row){await pause('Yakunlandi');if((await extraRows()).some(r=>!sent.has(r.id)))await pool.query('UPDATE rz_library SET running=true WHERE batch=$1',[digest]);return}
+        const attachment=await data.file(row);
         const claim=await pool.query('INSERT INTO rz_deliveries(batch,item) SELECT batch,$2 FROM rz_library WHERE batch=$1 AND running ON CONFLICT DO NOTHING',[digest,row.id]);
         if(!claim.rowCount)return;
         let msg;
         try {
-          msg=await bot.api.sendDocument(chat.id,await data.file(row),{caption:row.caption,disable_notification:true});
+          msg=await bot.api.sendDocument(chat.id,attachment,{caption:row.caption,disable_notification:true});
         } catch(err){
           if(err.error_code===429||err.error_code===403||err.error_code===400){
             await pool.query('DELETE FROM rz_deliveries WHERE batch=$1 AND item=$2 AND message_id IS NULL',[digest,row.id]);
@@ -179,7 +192,14 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
           }
           return await pause('Telegram '+(err.error_code||'javobi noma’lum')+' · '+row.title);
         }
+        console.log('RZ sent',row.id,msg.message_id);
+        for(let i=0;;i++)try{
+        if(staged.has(row.id))await pool.query('INSERT INTO rz_extras(item,meta) VALUES($1,$2) ON CONFLICT DO NOTHING',[row.id,row]);
         await pool.query('UPDATE rz_deliveries SET message_id=$3,file_id=$4 WHERE batch=$1 AND item=$2',[digest,row.id,msg.message_id,msg.document.file_id]);
+        break;
+        }catch(e){if(i>20)throw e;await delay(3000)}
+        if(staged.delete(row.id))await disk.unlink(pathFor(row.id)).catch(()=>{});
+        if(msg.message_id===56&&row.id!==135)await pool.query('DELETE FROM rz_deliveries WHERE batch=$1 AND item=135 AND message_id IS NULL',[digest]);
         await pool.query('UPDATE rz_extras SET body=NULL WHERE item=$1 AND octet_length(body)>1500000',[row.id]);
         await delay(4250);
       }
@@ -215,7 +235,7 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
     const pending=data.rows.find(x=>x.id===st.pending);
     return ctx.reply('Bot: '+data.rows.length+' · @ReadingCD: '+st.n+'/'+data.rows.length+'\n'+(st.running?'Faol':lastError||'To‘xtagan')+(pending?'\nTekshirilmoqda: '+pending.title:''));
   });
-  dbReady.then(async ok=>{if(ok){const p=await pack();console.log('RZ import status',p?266:0,(await extraRows()).length,(await pool.query('SELECT count(message_id) AS sent FROM rz_deliveries WHERE batch=$1',[digest])).rows[0].sent);if(p)void run();}}).catch(()=>console.error('RZ boot pending'));
+  dbReady.then(async ok=>{if(ok){const p=await pack();console.log('RZ import status',p?266:0,(await extraRows()).length,(await pool.query('SELECT count(message_id) AS sent FROM rz_deliveries WHERE batch=$1',[digest])).rows[0].sent);if(p){await pool.query('UPDATE rz_library SET running=true WHERE batch=$1 AND EXISTS(SELECT 1 FROM rz_deliveries WHERE batch=$1 AND item=135 AND message_id IS NULL)',[digest]);void run();}}}).catch(()=>console.error('RZ boot pending'));
   setInterval(()=>{if(cache)void run()},30000).unref();
   return Object.assign(()=>Boolean(cache),{list});
 }
