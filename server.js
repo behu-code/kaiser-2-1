@@ -4,6 +4,7 @@ import {registerBalance,liveStars} from './balance.js';
 import {installPrizes,prizeRoutes,resolveInbox,linkInbox} from './prizes.js';
 import {upgradeAi,aiRoutes} from './kaiser-ai.js';
 import { upgrade, platform, accessCode, sales, checkout, settle, refund } from './platform.js';
+import {installReadingZone} from './reading-zone.js';
 import fs from 'node:fs';
 import { upgradeGames, gamesRoutes } from './games.js';
 import { upgradeSat, satRoutes } from './sat.js';
@@ -847,6 +848,7 @@ if (TOKEN) {
   });
   bot.on('message:refunded_payment', (ctx) => refund(pool, ctx.msg.refunded_payment));
   const admin = (ctx) => ctx.chat?.type === 'private' && ADMIN_ID && String(ctx.from?.id) === ADMIN_ID;
+  const readingReady=installReadingZone(bot,pool,admin,TOKEN);
   registerBalance(bot,pool,admin);
   registerHelp(bot,pool,ADMIN_ID,WEBAPP_URL,kaiserScore);
   void liveStars(bot).then(r=>console.log('Stars balance API',r?'available':'unavailable'));
@@ -928,6 +930,7 @@ if (TOKEN) {
     const kb = WEBAPP_URL.startsWith('https://')
       ? new InlineKeyboard().webApp('KAISER platformasini ochish', WEBAPP_URL).row().url('KAISER Help · @mansurov1c09','https://t.me/mansurov1c09')
       : undefined;
+    if(kb && readingReady() && ctx.chat.type==='private') kb.row().text('📖 Reading Zone','rz:home');
     await ctx.reply(
       admin(ctx)
         ? 'KAISER Admin. /admin — boshqaruv paneli. PDF test yuborishingiz mumkin. Caption: Test nomi | Fan. Keyin javoblar kalitini yuboring. /stats — statistika.'
