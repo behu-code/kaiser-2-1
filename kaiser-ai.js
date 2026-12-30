@@ -1,4 +1,26 @@
 import {getAiKey,upgradeAiSettings,aiSettingsRoutes,askFree,transcribeFree,assertFreeConfig} from './ai-settings.js';
+const openAiReady=()=>process.env.KAISER_AI_ENABLED!=='false' &&
+  process.env.KAISER_OPENAI_ENABLED==='true' && Boolean(process.env.OPENAI_API_KEY?.trim());
+async function askOpenAi(instructions,content) {
+  const response=await fetch('https://api.openai.com/v1/responses',{
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(60000),
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENAI_API_KEY.trim()},
+    body:JSON.stringify({
+      model:'gpt-5.4-mini', store:false, max_output_tokens:1200, reasoning:{effort:'none'},
+      instructions:instructions+' Tutor learners of all ages. Speak natural Uzbek in Latin script when asked in Uzbek. Explain the method, give a worked example when useful, and suggest a short practice task. Ask for clarification if necessary. Never ask for personal or sensitive information.',
+      input:content[0].text
+    })
+  });
+  if(!response.ok) {
+    console.warn('KAISER OpenAI HTTP',response.status);
+    throw fail(response.status===429?429:503,response.status===429?'OpenAI limiti tugagan yoki xizmat band.':'OpenAI javob bermadi. Administrator ulanishni tekshirsin.');
+  }
+  const data=await response.json();
+  const answer=(data.output||[]).filter(x=>x.type==='message').flatMap(x=>x.content||[])
+    .map(p=>p.type==='output_text'?p.text:p.type==='refusal'?p.refusal:'').filter(Boolean).join('\n').trim();
+  if(!answer||data.status!=='completed')throw fail(502,'Javob to‘liq kelmadi. Savolni qisqaroq yozing.');
+  return answer;
+}
 const DAY = "(now() AT TIME ZONE 'Asia/Tashkent')::date";
 const cap = (name, fallback, max) => Math.min(max, Math.max(1, Number.parseInt(process.env[name] || '', 10) || fallback));
 const limits = () => ({daily:cap('AI_DAILY_PER_USER',5,5),global:cap('AI_DAILY_GLOBAL',25,25),audio:cap('AI_AUDIO_PER_USER',2,2),audioGlobal:cap('AI_AUDIO_DAILY_GLOBAL',4,4)});
@@ -30,6 +52,7 @@ export async function upgradeAi(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS kaiser_ai_usage (day DATE NOT NULL, telegram_id BIGINT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, audio_requests INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,telegram_id))`);
   try {
     const configured=await getAiKey(pool);
+    console.info('KAISER OpenAI advisor:',openAiReady()?'enabled':'off');
     console.info('KAISER AI readiness:',process.env.KAISER_AI_ENABLED==='false'?'disabled':configured?'configured':'missing');
   } catch { console.warn('KAISER AI readiness: unavailable'); }
 }
@@ -78,12 +101,14 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
   const busy=new Set();
   app.get('/api/ai/status',requireUser,async(req,res)=>{
     const l=limits(),u=await usage(pool,String(req.tgUser.id));
-    res.json({enabled:enabled(await getAiKey(pool)),remaining:Math.max(0,Math.min(l.daily-u.mine,l.global-u.total)),audioRemaining:Math.max(0,Math.min(l.audio-u.audio,l.audioGlobal-u.audio_total)),dailyLimit:l.daily});
+    res.json({openaiAdvisor:openAiReady(),enabled:enabled(await getAiKey(pool)),remaining:Math.max(0,Math.min(l.daily-u.mine,l.global-u.total)),audioRemaining:Math.max(0,Math.min(l.audio-u.audio,l.audioGlobal-u.audio_total)),dailyLimit:l.daily});
   });
   app.post('/api/ai/analyze',requireUser,async(req,res,next)=>{
     const uid=String(req.tgUser.id);
-    const key=await getAiKey(pool);
-    if(!enabled(key))return res.status(503).json({error:'KAISER AI hali faollashtirilmagan. Administrator bepul Cloudflare AI ulanishini sozlamoqda.'});
+    const useOpenAi=req.body?.kind==='advisor'&&openAiReady();
+    if((req.body?.provider==='openai')!==useOpenAi)return res.status(409).json({error:'AI xizmati o‘zgardi. Sahifani yangilang.'});
+    const key=useOpenAi?null:await getAiKey(pool);
+    if(!useOpenAi&&!enabled(key))return res.status(503).json({error:'KAISER AI hali faollashtirilmagan. Administrator bepul Cloudflare AI ulanishini sozlamoqda.'});
     if(req.body?.consent!==true)return res.status(400).json({error:'Matn yoki audio AI xizmatiga yuborilishiga rozilik belgilang.'});
     if(busy.has(uid))return res.status(429).json({error:'Oldingi tahlil yakunlanishini kuting.'});
     busy.add(uid);
@@ -114,7 +139,7 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
         }
         instructions=rubric+'\nMode: '+mode+'; Exam: '+exam+'.';
       }
-      await assertFreeConfig(key);
+      if(!useOpenAi)await assertFreeConfig(key);
       audio=kind==='speaking'; reservedDay=await reserve(pool,uid,audio);
       if(kind==='speaking'){
         const transcript=await transcribeFree(key,b.audio);
@@ -123,7 +148,7 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
       }
       const payload={instructions,input:[{role:'user',content}],max_output_tokens:kind==='advisor'?1200:3000};
       if(kind!=='advisor')payload.text={format:{type:'json_schema',name:'kaiser_assessment',strict:true,schema:assessmentSchema}};
-      const raw=await askFree(key,payload);
+      const raw=useOpenAi?await askOpenAi(instructions,content):await askFree(key,payload);
       res.json(kind==='advisor'?{answer:raw}:parseAssessment(raw,mode,exam));
     }catch(e){
       if(reservedDay) {

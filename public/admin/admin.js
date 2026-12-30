@@ -546,9 +546,9 @@ if (tg?.initData || token) startAdmin();
 
 
 function ai(d) {
-  box.innerHTML=`<section class="panel"><h2>KAISER AI · Bepul rejim</h2>
+  box.innerHTML=`<section class="panel"><h2>KAISER AI · Cloudflare Free</h2>
     <p><b>${d.enabled?'Bepul token saqlangan':'Bepul AI ulanmagan'}</b></p><small>So‘nggi sozlash: ${date(d.updated_at)}</small>
-    <p>OpenAI pullik ulanishi o‘chirildi. Cloudflare Workers Free ishlatiladi. Pullik tarif aniqlansa yoki tarifni tekshirib bo‘lmasa, AI so‘rov yubormaydi.</p>
+    <p>Quyidagi sozlamalar Cloudflare Workers Free uchun. OpenAI maslahatchisi Render serverida alohida boshqariladi. Pullik tarif aniqlansa yoki tarifni tekshirib bo‘lmasa, AI so‘rov yubormaydi.</p>
     <p><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare dashboard</a> → Workers AI → Use REST API. Account ID va token oling. Token faqat kerakli hisobga cheklansin: Workers AI Read/Edit va Billing Read (tarifni tekshirish uchun). Billing Write kerak emas. To‘lov kartasi va Paid rejani ulamang.</p>
     <p id="ai-notice" role="status" aria-live="polite"></p>
     <form id="ai-config" autocomplete="off"><label for="ai-account">Cloudflare Account ID</label><input id="ai-account" required autocomplete="off" spellcheck="false" maxlength="32" placeholder="32 belgili Account ID"><label for="ai-key">Workers AI API token</label><input id="ai-key" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="256" placeholder="API token"><label><input id="ai-free-plan" type="checkbox" required> Workers Free tarifidan foydalanaman, pullik tarifga o‘tmayman.</label><button class="primary" type="submit">Bepul AI ulash va tekshirish</button></form>

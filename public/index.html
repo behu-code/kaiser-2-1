@@ -176,7 +176,7 @@
               <label id="aiImageLabel" hidden>Grafik yoki jadval rasmi (ixtiyoriy)<input id="aiImage" type="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="secondary-btn" id="aiOffline">Matnni bepul tezkor tekshirish (AI emas)</button></div>
             <div id="aiSpeakingFields" hidden><div class="ai-record"><button type="button" id="aiRecord">● Ovoz yozishni boshlash</button><div class="ai-small" id="aiRecordStatus">10 soniya – 3 daqiqa. Ovoz matnga aylantiriladi. Talaffuz va ravonlik uchun to‘liq band berilmaydi.</div><audio controls id="aiAudio" hidden></audio><label>Yoki audio fayl yuklang<input id="aiAudioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"></label></div></div>
             <div id="aiAdvisorFields" hidden><div class="ai-chat" id="aiChat" aria-live="polite"></div><div class="ai-chat-actions"><button id="aiClear" type="button">Suhbatni tozalash</button></div><label>Savolingiz<textarea id="aiQuestion" placeholder="Masalan: IELTS Writing 6.0 dan 7.0 ga qanday chiqaman?" maxlength="2000"></textarea></label></div>
-            <label class="ai-consent"><input type="checkbox" id="aiConsent"><span>Matn, rasm yoki audio Cloudflare xizmatiga tahlil uchun yuborilishiga roziman. Shaxsiy ma’lumotlar va maxfiy kodlarni kiritmayman.</span></label>
+            <label class="ai-consent"><input type="checkbox" id="aiConsent"><span id="aiConsentText">Matn, rasm yoki audio Cloudflare xizmatiga tahlil uchun yuborilishiga roziman. Shaxsiy ma’lumotlar va maxfiy kodlarni kiritmayman.</span></label>
             <button type="submit" class="ai-submit" id="aiSubmit" disabled>Writing tahlil qilish</button>
             <button class="secondary-btn full" type="button" id="aiLocalModel" hidden>Inglizcha AI · qurilmada ishlatish</button>
             <button class="secondary-btn full" type="button" id="aiStopLocal" hidden>AI ni to‘xtatish</button>
@@ -314,7 +314,7 @@
     <script src="sat.js?v=price100"></script>
     <script src="sat-official.js?v=2"></script>
     <script src="attempt.js?v=math-paper-2"></script>
-    <script src="kaiser-ai.js?v=local-3"></script>
+    <script src="kaiser-ai.js?v=advisor-4"></script>
   </body>
 </html>
 

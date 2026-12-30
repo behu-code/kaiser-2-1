@@ -5,20 +5,28 @@
   const labels={writing:'Writing tahlil qilish',speaking:'Speaking tahlil qilish',advisor:'Savol yuborish'};
   function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
   function setNotice(t=''){notice.textContent=t;}
-  const online=()=>Boolean(status?.enabled&&status.remaining>0&&(kind!=='speaking'||status.audioRemaining>0));
+  const usesOpenAi=()=>kind==='advisor'&&Boolean(status?.openaiAdvisor);
+  let lastProvider='';
+  const online=()=>Boolean((usesOpenAi()||status?.enabled)&&status.remaining>0&&(kind!=='speaking'||status.audioRemaining>0));
   const quickLabels={advisor:'Tezkor javob olish',writing:'Matnni tekshirish',speaking:'Ovoz va pauzalarni tekshirish'};
   let worker=null, cancelModel=null, requestNo=0;
   function updateButton(){
     const cloud=online(), recording=Boolean(recorder&&recorder.state==='recording');
     submit.disabled=pending||recording;
     submit.textContent=pending?'Kuting…':cloud?labels[kind]:quickLabels[kind];
+    const provider=cloud?(usesOpenAi()?'openai':'cloudflare'):'local';
+    if(provider!==lastProvider){
+      el('aiConsent').checked=false;
+      lastProvider=provider;
+    }
+    el('aiConsentText').textContent=usesOpenAi()?'Savolim va shu suhbatdagi oxirgi 6 tagacha xabar OpenAI xizmatiga yuborilishiga roziman. Maxfiy ma’lumot kiritmayman.':'Matn, rasm yoki audio Cloudflare xizmatiga tahlil uchun yuborilishiga roziman. Maxfiy ma’lumot kiritmayman.';
     el('aiConsent').parentElement.hidden=!cloud;
     el('aiOffline').hidden=!cloud;
     el('aiImageLabel').hidden=!cloud||kind!=='writing'||el('aiExam').value==='cefr'||el('aiMode').value!=='academic1';
     el('aiLocalModel').hidden=kind==='speaking'||cloud;
     el('aiLocalModel').disabled=pending;
     el('aiLocalInfo').textContent=cloud?'':kind==='advisor'?'Tezkor yordam • IELTS, SAT, grammatika, foizlar va sodda tenglamalar. Erkin savol uchun inglizcha AI tugmasini tanlang.':kind==='writing'?'Qurilmada so‘zlar, gaplar va takrorlar tekshiriladi. AI tavsiyasi uchun inglizcha AI tugmasini tanlang.':'Qurilmada ovoz davomiyligi va jimliklar o‘lchanadi. Talaffuz yoki band baholanmaydi.';
-    el('aiState').textContent=cloud?'Bugun '+status.remaining+' ta so‘rov':status?.enabled?'Limit tugadi · mahalliy rejim':'Mahalliy rejim';
+    el('aiState').textContent=cloud?(usesOpenAi()?'OpenAI · ':'Bugun ')+status.remaining+' ta so‘rov':(usesOpenAi()||status?.enabled)?'Limit tugadi · mahalliy rejim':'Mahalliy rejim';
   }
   async function refresh(){
     const n=++requestNo;
@@ -112,7 +120,7 @@
     if(pending)return;stopRecord(true);kind=k;document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.ai===k)));result.replaceChildren();setNotice('');setMode();
   }
   function open(){showView('kaiserAI');setMode();refresh();}
-  function leave(){stopRecord(true);cancelModel?.();worker?.terminate();worker=null;}
+  function leave(){el('aiConsent').checked=false;stopRecord(true);cancelModel?.();worker?.terminate();worker=null;}
   el('kaiserAiEntry').onclick=open;el('aiBack').onclick=()=>{leave();home();};
   document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>switchTab(b.dataset.ai));
   el('aiExam').onchange=setMode;el('aiMode').onchange=setMode;
@@ -189,7 +197,7 @@
       try{await localCheck();}catch(error){setNotice(error.message);}finally{pending=false;updateButton();}
       return;
     }if(!el('aiConsent').checked){setNotice('AI orqali tahlilga rozilik belgilanishi kerak.');return;}setNotice('');pending=true;updateButton();
-    const active=kind,exam=el('aiExam').value;const payload={kind:active,exam,consent:true};
+    const active=kind,exam=el('aiExam').value;const payload={kind:active,exam,consent:true,provider:usesOpenAi()?'openai':'cloudflare'};
     try{
       if(active==='advisor'){payload.question=el('aiQuestion').value.trim();if(!payload.question)throw Error('Savol yozing.');payload.history=history.slice(-6);}
       else{payload.task=el('aiTask').value.trim();if(payload.task.length<5)throw Error('Imtihon savolini yozing.');if(active==='writing'){payload.mode=el('aiMode').value;payload.essay=el('aiEssay').value.trim();if(payload.essay.split(/\s+/).length<15)throw Error('Kamida 15 so‘z yozing.');const img=!el('aiImageLabel').hidden&&el('aiImage').files[0];if(img){if(img.size>2500000)throw Error('Rasm 2.5 MB dan oshmasin.');payload.image=await fileData(img);}}else payload.audio=await toWav(clip);}
