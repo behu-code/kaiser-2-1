@@ -87,6 +87,76 @@ function tick(x) {
     submitExam(true);
   }
 }
+function mathPageFrame(canvas, pageNumber, userId) {
+  const frame = document.createElement('div');
+  frame.style.cssText = 'background:#fff;color:#172331;margin:0 auto 12px;border-radius:4px;overflow:hidden;box-shadow:0 4px 22px #0006;container-type:inline-size';
+  const head = document.createElement('div');
+  head.style.cssText = 'padding:4% 6% 0;font:14px/1.25 "Times New Roman",serif;font-size:clamp(10px,2.45cqw,20px)';
+  const contact = document.createElement('div');
+  contact.style.cssText = 'display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;color:#b82d31';
+  const channel = document.createElement('span');
+  channel.textContent = 'Telegram kanalimiz: ';
+  const handle = document.createElement('span');
+  handle.textContent = '@Rustambek_oqiw_orayi';
+  handle.style.cssText = 'color:#226693;text-decoration:underline';
+  channel.append(handle);
+  const phone = document.createElement('span');
+  phone.textContent = '+998 94 123 51 51';
+  phone.style.cssText = 'color:#587b20;white-space:nowrap';
+  contact.append(channel,phone);
+  const title = document.createElement('div');
+  title.textContent = 'MILLIY SERTIFIKAT MOCK TEST SAVOLLARI';
+  title.style.cssText = 'text-align:center;background:#bbdbef;border:1px solid #c84448;box-shadow:inset 0 0 0 2px white,1px 2px 3px #0003;margin:3% 2% 0;padding:0.6% 1%;font-size:1.06em';
+  head.append(contact,title);
+  canvas.style.cssText = 'box-shadow:none;border-radius:0;margin:0;width:100%;height:auto;display:block';
+  const foot = document.createElement('div');
+  foot.style.cssText = 'padding:1% 6% 2%;color:#64748b;font:11px sans-serif;font-size:clamp(10px,1.8cqw,14px);display:flex;justify-content:space-between';
+  const no = document.createElement('span');
+  no.textContent = pageNumber + '-sahifa';
+  foot.append('KAISER • ID ' + userId, no);
+  frame.append(head,canvas,foot);
+  return frame;
+}
+function markMathPage(canvas) {
+  const layer = document.createElement('canvas');
+  layer.width = canvas.width;
+  layer.height = canvas.height;
+  const ctx = layer.getContext('2d');
+  const scale = Math.min(canvas.width / 710, canvas.height / 720);
+  ctx.save();
+  ctx.translate(canvas.width / 2,canvas.height * 0.48);
+  ctx.scale(scale,scale);
+
+  ctx.fillStyle = '#c9effb';
+  ctx.beginPath();
+  ctx.moveTo(-303,-162);ctx.lineTo(0,-302);ctx.lineTo(303,-162);
+  ctx.lineTo(105,-71);ctx.lineTo(25,125);ctx.lineTo(-85,25);
+  ctx.lineTo(-111,-73);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(-239,-145);ctx.lineTo(-232,-145);
+  ctx.lineTo(-232,-4);ctx.lineTo(-217,44);ctx.lineTo(-254,44);
+  ctx.lineTo(-239,-4);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=12;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();ctx.arc(0,-151,41,0,2*Math.PI);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-82,27);
+  ctx.bezierCurveTo(-105,-35,-102,-164,-87,-211);
+  ctx.bezierCurveTo(-78,-241,-68,-202,-63,-182);
+  ctx.bezierCurveTo(-45,-85,12,-68,67,-110);
+  ctx.bezierCurveTo(124,-150,203,-217,211,-192);
+  ctx.bezierCurveTo(218,-172,152,-144,110,-96);
+  ctx.bezierCurveTo(59,-39,34,38,30,117);ctx.stroke();
+  ctx.textAlign='center';
+  ctx.font='bold 67px "Times New Roman",serif';
+  ctx.fillText('RUSTAMBEK',0,211,490);
+  ctx.font='54px "Times New Roman",serif';
+  ctx.fillText('OQIW ORAYI',0,272,455);
+  ctx.restore();
+  const target = canvas.getContext('2d');
+  target.save();
+  target.globalCompositeOperation = 'multiply';
+  target.drawImage(layer,0,0);
+  target.restore();
+  layer.width = layer.height = 0;
+}
 async function renderPdf(x) {
   const box = $('pdfPages');
   box.textContent = 'PDF yuklanmoqda…';
@@ -109,6 +179,7 @@ async function renderPdf(x) {
     const pdf = await x.pdf.promise;
     if (exam !== x) return;
     box.replaceChildren();
+    const isMath = subjects.key(x.test.subject) === subjects.key('Matematika');
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       if (exam !== x) return;
@@ -119,8 +190,14 @@ async function renderPdf(x) {
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       canvas.setAttribute('aria-label', i + '-sahifa');
-      box.appendChild(canvas);
+      box.appendChild(isMath ? mathPageFrame(canvas, i, currentUser.telegram_id) : canvas);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      if (isMath) {
+        markMathPage(canvas);
+        page.cleanup();
+        if (exam !== x) return;
+        continue;
+      }
       // Visible account watermark discourages redistribution; not DRM.
       const mark = canvas.getContext('2d');
       mark.save();
