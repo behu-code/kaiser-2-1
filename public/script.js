@@ -210,17 +210,28 @@ function renderSubjects() {
     icon.setAttribute('aria-hidden','true');
     if (item.key === subjects.key('Matematika')) {
       icon.title = 'Rustambek Oqiw Orayi';
-      icon.style.background = '#173650';
+      icon.style.background = '#edf5ff';
       icon.innerHTML = `<svg viewBox="-330 -352 660 540" width="100%" height="100%" focusable="false" xmlns="http://www.w3.org/2000/svg">
-        <g fill="#a8e7fa">
+        <g fill="#104991">
           <path d="M-303 -162 0 -302 303 -162 105 -71 25 125 -85 25 -111 -73Z"/>
           <path d="M-245 -145h20V-4l17 55h-55l18-55Z"/>
         </g>
-        <g stroke="#173650" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <g stroke="#edf5ff" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" fill="none">
           <circle cx="0" cy="-151" r="42"/>
           <path d="M-82 27C-105 -35 -102 -164 -87 -211C-78 -241 -68 -202 -63 -182C-45 -85 12 -68 67 -110C124 -150 203 -217 211 -192C218 -172 152 -144 110 -96C59 -39 34 38 30 117"/>
         </g>
       </svg>`;
+    } else if (item.key === subjects.key('IELTS') || item.key === subjects.key('SAT')) {
+      const ielts = item.key === subjects.key('IELTS');
+      const logo = document.createElement('img');
+      logo.alt = ielts ? 'IDP va British Council' : 'College Board';
+      logo.src = ielts ? '/subject-ielts.svg' : '/subject-sat.svg';
+      logo.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
+      icon.removeAttribute('aria-hidden');
+      icon.style.cssText = 'grid-column:1/-1;background:white;width:100%;height:36px;border-radius:7px;overflow:hidden';
+      b.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-content:center';
+      logo.onerror = () => {icon.textContent = item.glyph;icon.style.color='#104991'};
+      icon.append(logo);
     } else {
       icon.textContent = item.glyph;
     }
