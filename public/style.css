@@ -1343,3 +1343,25 @@ progress {
 #dashboard .subject-copy small, #dashboard .subject-heading .muted,
 #dashboard .stat-card span { color:#c7dcf6 }
 #dashboard .subject-heading { text-shadow:0 1px 4px #00102b }
+
+/* Subject marks stay separate from price and progress labels. */
+.test-top.branded-test-top, .sat-card > .sat-tag, .official-card > .official-card-top {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.branded-test-top .subject-tag {
+  display:inline-flex; align-items:center; gap:7px;
+}
+.branded-test-top .price-tag { margin-left:auto; white-space:nowrap }
+.test-logo, .sat-card > .sat-tag::before, .official-card > .official-card-top::before {
+  display:inline-flex; width:124px; max-width:100%; height:30px; border-radius:7px;
+  background:white; align-items:center; justify-content:center; overflow:hidden;
+}
+.test-logo img { display:block; width:100%; height:100%; object-fit:contain }
+.branded-test-top .test-logo.math-logo { width:33px; height:29px; background:#edf5ff }
+.branded-test-top .subject-tag:has(.math-logo) { padding:3px 10px 3px 3px; border-radius:10px }
+.sat-card > .sat-tag { justify-content:space-between; margin-bottom:10px }
+.sat-card > .sat-tag::before, .official-card > .official-card-top::before {
+  content:""; background:white url('/subject-sat.svg') center/contain no-repeat;
+}
+.official-card > .official-card-top::before { order:-1 }
+.official-card > .official-card-top .official-tag { margin-left:auto }

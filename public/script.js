@@ -193,6 +193,42 @@ function availableSubjects() {
     item.count > 0 || (item.key === sat && satMockCount + satOfficialCount > 0)
   );
 }
+function rustambekEmblem() {
+  return `<svg viewBox="-330 -352 660 540" width="100%" height="100%" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <g fill="#104991">
+          <path d="M-303 -162 0 -302 303 -162 105 -71 25 125 -85 25 -111 -73Z"/>
+          <path d="M-245 -145h20V-4l17 55h-55l18-55Z"/>
+        </g>
+        <g stroke="#edf5ff" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <circle cx="0" cy="-151" r="42"/>
+          <path d="M-82 27C-105 -35 -102 -164 -87 -211C-78 -241 -68 -202 -63 -182C-45 -85 12 -68 67 -110C124 -150 203 -217 211 -192C218 -172 152 -144 110 -96C59 -39 34 38 30 117"/>
+        </g>
+      </svg>`;
+}
+function brandTestCard(card, subject) {
+  const key = subjects.key(subject);
+  const isMath = key === subjects.key('Matematika');
+  const isIelts = key === subjects.key('IELTS');
+  if (!isMath && !isIelts && key !== subjects.key('SAT')) return;
+  const top = card.querySelector('.test-top');
+  const tag = top.querySelector('.subject-tag');
+  top.classList.add('branded-test-top');
+  const badge = document.createElement('span');
+  badge.className = 'test-logo' + (isMath ? ' math-logo' : '');
+  if (isMath) {
+    badge.innerHTML = rustambekEmblem();
+    badge.setAttribute('role','img');
+    badge.setAttribute('aria-label','Rustambek Oqiw Orayi');
+    tag.prepend(badge);
+  } else {
+    const img = document.createElement('img');
+    img.alt = isIelts ? 'IDP va British Council' : 'College Board';
+    img.src = isIelts ? '/subject-ielts.svg' : '/subject-sat.svg';
+    img.onerror = () => badge.remove();
+    badge.append(img);
+    tag.after(badge);
+  }
+}
 function renderSubjects() {
   const catalog = availableSubjects();
   const grid = $('subjectGrid');
@@ -211,16 +247,7 @@ function renderSubjects() {
     if (item.key === subjects.key('Matematika')) {
       icon.title = 'Rustambek Oqiw Orayi';
       icon.style.background = '#edf5ff';
-      icon.innerHTML = `<svg viewBox="-330 -352 660 540" width="100%" height="100%" focusable="false" xmlns="http://www.w3.org/2000/svg">
-        <g fill="#104991">
-          <path d="M-303 -162 0 -302 303 -162 105 -71 25 125 -85 25 -111 -73Z"/>
-          <path d="M-245 -145h20V-4l17 55h-55l18-55Z"/>
-        </g>
-        <g stroke="#edf5ff" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" fill="none">
-          <circle cx="0" cy="-151" r="42"/>
-          <path d="M-82 27C-105 -35 -102 -164 -87 -211C-78 -241 -68 -202 -63 -182C-45 -85 12 -68 67 -110C124 -150 203 -217 211 -192C218 -172 152 -144 110 -96C59 -39 34 38 30 117"/>
-        </g>
-      </svg>`;
+      icon.innerHTML = rustambekEmblem();
     } else if (item.key === subjects.key('IELTS') || item.key === subjects.key('SAT')) {
       const ielts = item.key === subjects.key('IELTS');
       const logo = document.createElement('img');
@@ -323,6 +350,7 @@ function renderTests() {
     card.innerHTML = `<div class="test-top"><span class="subject-tag">${escapeHtml(subjects.canonical(t.subject))}</span><span class="price-tag">${t.resumable ? '● Davom etmoqda' : t.coin_price > 0 ? (t.unlocked ? 'Ochilgan' : `◈ ${t.coin_price} coin`) : 'Bepul'}</span></div>
  <h4>${escapeHtml(t.title)}</h4><p>${t.ielts_section ? (t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML'+(t.question_count?' · '+t.question_count+' ta savol':'') : t.question_count+' ta savol'} · ${t.ms_split ? "100 + 80" : Math.round(t.duration_seconds / 60)} daqiqa</p>
  <button class="primary-btn full">${t.unlocked ? (t.resumable ? 'Davom ettirish' : 'Testni boshlash') : `${t.coin_price} coin bilan ochish`} <span aria-hidden="true">→</span></button>`;
+    brandTestCard(card, t.subject);
     if(t.rz!=null){
       card.querySelector('p').textContent='Reading Zone · '+(t.ielts_kind==='mixed'?'Full Mock':t.ielts_kind==='listening'?'Listening':'Reading')+' · HTML';
       card.querySelector('button').onclick=async()=>{
