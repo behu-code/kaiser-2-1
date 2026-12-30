@@ -63,7 +63,7 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
       }
       const result={rows:[{body:bytes}]};
       if(!result.rows[0]?.body)throw Error('Missing attachment');
-      const buf=gunzipSync(result.rows[0].body,{maxOutputLength:56000000});const page=clean(buf.toString());return raw?page:new InputFile(Buffer.from(page),r.name);
+      const buf=gunzipSync(result.rows[0].body,{maxOutputLength:56000000});const page=cleanBytes(buf);return raw?page.toString():new InputFile(page,r.name);
     }};
   }
   const section={'Passage 1':'p1','Passage 2':'p2','Passage 3':'p3','Full Reading':'mock','Listening':'listening','IELTS Mock':'mock'};
@@ -263,3 +263,20 @@ export function installReadingZone(bot,pool,admin,token,app,requireUser) {
 
 function clean(s){return s.replaceAll('Source material · @READING_CDI &nbsp; / &nbsp; Edition · ','').replaceAll('Kanal ma’lumoti · @READING_CDI','').replaceAll(' · Manba @READING_CDI','').replaceAll(' · @READING_CDI','').replace(/reading_cdi/gi,'ReadingCD')}
 function brand(r){return {...r,caption:clean(r.caption).replace(/\n{3,}/g,'\n\n')}}
+
+function cleanBytes(buf){
+ const split=buf.indexOf('</main>');
+ if(split<0)return Buffer.from(clean(buf.toString()));
+ const intro=Buffer.from(clean(buf.subarray(0,split).toString()));
+ intro.copy(buf);
+ let dest=intro.length, pos=split;
+ for(;;){
+  const idx=buf.indexOf('reading_cdi',pos);
+  if(idx<0)break;
+  dest+=buf.copy(buf,dest,pos,idx);
+  dest+=buf.write('ReadingCD',dest);
+  pos=idx+11;
+ }
+ dest+=buf.copy(buf,dest,pos);
+ return buf.subarray(0,dest)
+}
