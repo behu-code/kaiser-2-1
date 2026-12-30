@@ -1344,24 +1344,42 @@ progress {
 #dashboard .stat-card span { color:#c7dcf6 }
 #dashboard .subject-heading { text-shadow:0 1px 4px #00102b }
 
-/* Subject marks stay separate from price and progress labels. */
-.test-top.branded-test-top, .sat-card > .sat-tag, .official-card > .official-card-top {
-  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+
+/* Full-card artwork, with foreground controls kept in the normal layout. */
+#testList .test-card:is(.paper-math,.paper-ielts,.paper-sat),
+#satCatalog :is(.sat-card,.official-card) {
+  --card-art:url('/subject-sat.svg');
+  background:var(--card-art) no-repeat center 53px / 100% auto,
+    linear-gradient(170deg,#f4faff,#fff 39%,#e1efff);
+  color:#0a2546;
+  border-color:#91bce8;
+  box-shadow:0 9px 22px #0003;
 }
-.branded-test-top .subject-tag {
-  display:inline-flex; align-items:center; gap:7px;
+#testList .test-card.paper-ielts { --card-art:url('/subject-ielts.svg') }
+#testList .test-card.paper-math {
+  background:linear-gradient(110deg,#f5faffcf,#e8f4ffad 70%,#dfedff82),
+    var(--math-art) center / 100% 100% no-repeat,#edf5ff;
 }
-.branded-test-top .price-tag { margin-left:auto; white-space:nowrap }
-.test-logo, .sat-card > .sat-tag::before, .official-card > .official-card-top::before {
-  display:inline-flex; width:124px; max-width:100%; height:30px; border-radius:7px;
-  background:white; align-items:center; justify-content:center; overflow:hidden;
+#testList .test-card.paper-math h4,
+#testList .test-card.paper-math p {
+  text-shadow:0 0 5px #fff,0 1px 3px #fff,0 -1px 3px #fff;
 }
-.test-logo img { display:block; width:100%; height:100%; object-fit:contain }
-.branded-test-top .test-logo.math-logo { width:33px; height:29px; background:#edf5ff }
-.branded-test-top .subject-tag:has(.math-logo) { padding:3px 10px 3px 3px; border-radius:10px }
-.sat-card > .sat-tag { justify-content:space-between; margin-bottom:10px }
-.sat-card > .sat-tag::before, .official-card > .official-card-top::before {
-  content:""; background:white url('/subject-sat.svg') center/contain no-repeat;
+#testList .test-card.paper-math h4 { margin-top:26px }
+#testList .test-card:is(.paper-ielts,.paper-sat) .test-top,
+#satCatalog .sat-card > .sat-tag,
+#satCatalog .official-card-top {
+  display:flex;
+  align-items:center;
+  min-height:25px;
+  margin-bottom:calc(24% + 10px);
 }
-.official-card > .official-card-top::before { order:-1 }
-.official-card > .official-card-top .official-tag { margin-left:auto }
+#satCatalog .official-card {background-position:center 72px}
+#satCatalog .official-card-top { min-height:46px }
+#testList :is(.paper-math,.paper-ielts,.paper-sat) .test-top {flex-wrap:wrap;gap:5px}
+#testList :is(.paper-math,.paper-ielts,.paper-sat) .price-tag,
+#satCatalog .sat-tag,#satCatalog .official-tag {color:#164e85;font-weight:800}
+#testList :is(.paper-math,.paper-ielts,.paper-sat).resume {border-color:#39d4af}
+#testList :is(.paper-math,.paper-ielts,.paper-sat).resume .price-tag {color:#005945}
+#testList :is(.paper-math,.paper-ielts,.paper-sat) .subject-tag {background:#123961;color:white}
+#testList :is(.paper-math,.paper-ielts,.paper-sat) p,
+#satCatalog :is(.sat-card,.official-card) :is(p,small) {color:#244668}

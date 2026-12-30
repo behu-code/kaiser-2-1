@@ -207,26 +207,13 @@ function rustambekEmblem() {
 }
 function brandTestCard(card, subject) {
   const key = subjects.key(subject);
-  const isMath = key === subjects.key('Matematika');
-  const isIelts = key === subjects.key('IELTS');
-  if (!isMath && !isIelts && key !== subjects.key('SAT')) return;
-  const top = card.querySelector('.test-top');
-  const tag = top.querySelector('.subject-tag');
-  top.classList.add('branded-test-top');
-  const badge = document.createElement('span');
-  badge.className = 'test-logo' + (isMath ? ' math-logo' : '');
-  if (isMath) {
-    badge.innerHTML = rustambekEmblem();
-    badge.setAttribute('role','img');
-    badge.setAttribute('aria-label','Rustambek Oqiw Orayi');
-    tag.prepend(badge);
-  } else {
-    const img = document.createElement('img');
-    img.alt = isIelts ? 'IDP va British Council' : 'College Board';
-    img.src = isIelts ? '/subject-ielts.svg' : '/subject-sat.svg';
-    img.onerror = () => badge.remove();
-    badge.append(img);
-    tag.after(badge);
+  if (key === subjects.key('Matematika')) {
+    card.classList.add('paper-math');
+    card.style.setProperty('--math-art','url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rustambekEmblem()) + '")');
+  } else if (key === subjects.key('IELTS')) {
+    card.classList.add('paper-ielts');
+  } else if (key === subjects.key('SAT')) {
+    card.classList.add('paper-sat');
   }
 }
 function renderSubjects() {
