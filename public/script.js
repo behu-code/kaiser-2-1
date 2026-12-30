@@ -187,8 +187,14 @@ async function refreshDashboard() {
     toast(e.message);
   }
 }
+function availableSubjects() {
+  const sat = subjects.key('SAT');
+  return subjects.list(testsCache).filter(item =>
+    item.count > 0 || (item.key === sat && satMockCount + satOfficialCount > 0)
+  );
+}
 function renderSubjects() {
-  const catalog = subjects.list(testsCache);
+  const catalog = availableSubjects();
   const grid = $('subjectGrid');
   if (selectedSubject && !catalog.some(item => item.key === selectedSubject)) selectedSubject = null;
   $('subjectTotal').textContent = (testsCache.length+satMockCount+satOfficialCount) + ' ta test';
@@ -243,7 +249,7 @@ function renderTests() {
   $('welcomeHint').textContent = count
     ? `${count} ta testni davom ettirishingiz mumkin.`
     : 'Bugun qaysi testni ishlaysiz?';
-  const catalog = subjects.list(testsCache);
+  const catalog = availableSubjects();
   const selected = catalog.find(item => item.key === selectedSubject);
   $('subjectTests').hidden = !selected;
   $('satCatalog').hidden = selectedSubject!==subjects.key('SAT');
