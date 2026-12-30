@@ -126,7 +126,7 @@ $('signin').onsubmit = async (e) => {
 const titles = {
   home: 'Umumiy holat',
   people: 'Profillar',
-  tests: 'Testlar',
+  tests: 'Testlar', satPrices:'SAT narxlari',
   results: 'Natijalar',
   prizes: 'Sovrin so‘rovlari',
   help:'KAISER Help',
@@ -145,12 +145,12 @@ async function navigate(next) {
   window.scrollTo(0, 0);
   try {
     const data = await api(
-      { home: 'report', people: 'profiles', tests: 'tests', results: 'attempts', stars: 'sales', help:'sales', prizes:'prizes', ai: 'ai-settings' }[next],
+      { home: 'report', people: 'profiles', tests: 'tests', satPrices:'sat-pricing', results: 'attempts', stars: 'sales', help:'sales', prizes:'prizes', ai: 'ai-settings' }[next],
     );
     if (run !== generation) return;
     $('gate').hidden = true;
     $('layout').hidden = false;
-    ({ home, people, tests, results, stars, help, prizes, ai })[next](data);
+    ({ home, people, tests, satPrices, results, stars, help, prizes, ai })[next](data);
   } catch (e) {
     if (run === generation) {
       box.textContent = e.message;
@@ -644,3 +644,22 @@ document.addEventListener('click',e=>{
     try{tg.openTelegramLink(link.href);e.preventDefault()}catch{}
   }
 });
+
+function satPrices(data) {
+ box.innerHTML='<section class="panel" style="padding:16px"><h2>KAISER SAT · 69–100</h2><p>Admin sifatida barcha mocklarni bepul ishlaysiz. Bu yerda o‘zgartirilgan narx barcha foydalanuvchilarga amal qiladi. Sotib olingan mock doim ochiq qoladi.</p><p id="satCount"></p><div id="satRows"></div></section>';
+ const count=()=>{$('satCount').textContent=data.filter(m=>m.price===0).length+' ta bepul · '+data.filter(m=>m.price===30).length+' ta pullik'};
+ count();
+ for(const m of data){
+   const row=document.createElement('div'),label=document.createElement('strong'),button=document.createElement('button');
+   row.style.cssText='display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #8296ad44';
+   const show=()=>{label.textContent='Mock '+m.id.slice(4)+' · '+(m.price?'30 tanga':'Bepul');button.textContent=m.price?'Bepul ochish':'30 tanga qilish';button.className=m.price?'primary':''};
+   show(); row.append(label,button);$('satRows').append(row);
+   button.onclick=async()=>{
+     const price=m.price?0:30;
+     if(!confirm(m.title+' — '+(price?'yangi xaridorlar uchun 30 tanga qilinsinmi?':'hamma uchun bepul ochilsinmi?')))return;
+     button.disabled=true;
+     try{const saved=await api('sat-pricing',{mockId:m.id,price});m.price=saved.price;show();if(page==='satPrices')count();toast('Mock '+m.id.slice(4)+' narxi saqlandi')}
+     catch(e){toast(e.message)}finally{button.disabled=false}
+   };
+ }
+}
