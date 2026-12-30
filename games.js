@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{httpCode:status})};
 const one=async (db,q,a=[])=>(await db.query(q,a)).rows[0];
-const validId=s=>typeof s==='string'&&/^[a-f0-9-]{36}$/i.test(s);
+const validId=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const arcadeCaps={runner:1000000,merge:1000000,memory:10000};
 const pick=n=>crypto.randomInt(n);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){let j=pick(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -83,8 +83,8 @@ export function gamesRoutes({app,pool,requireUser}){
   const me=r.find(v=>String(v.telegram_id)===uid),other=r.find(v=>String(v.telegram_id)!==uid);
   res.json({code,joined:!!d.guest,myScore:me?.score??null,otherScore:me?.finished_at&&other?.finished_at?other.score:null,otherFinished:!!other?.finished_at,expired:!!other&&!other.finished_at&&Date.now()-new Date(other.started_at).getTime()>90000});
  });
- app.post('/api/games/round/:id/finish',requireUser,async(req,res)=>{
-  const uid=id(req),rid=req.params.id,answers=req.body?.answers;if(!validId(rid))fail(400,'O‘yin identifikatori noto‘g‘ri.');
+ app.post('/api/games/round/:roundId/finish',requireUser,async(req,res)=>{
+  const uid=id(req),rid=req.params.roundId,answers=req.body?.answers;if(!validId(rid))fail(400,'O‘yin identifikatori noto‘g‘ri.');
   res.json(await tx(pool,async c=>{
    await c.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE',[uid]);
    const r=await one(c,'SELECT * FROM arcade_rounds WHERE id=$1 AND telegram_id=$2 FOR UPDATE',[rid,uid]);if(!r)fail(404,'O‘yin topilmadi.');

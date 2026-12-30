@@ -251,9 +251,9 @@ export function platform({
   app.get('/api/ielts/history',requireUser,async(req,res)=>{
     res.json((await pool.query('SELECT r.id,r.score,r.total,r.band,r.created_at,r.review IS NOT NULL AS has_review,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.telegram_id=$1 ORDER BY r.created_at DESC LIMIT 100',[uid(req)])).rows.map(ieltsSummary));
   });
-  app.get('/api/ielts/history/:id',requireUser,async(req,res)=>{
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id))fail(404,'Natija topilmadi.');
-    const row=await one(pool,'SELECT r.id,r.score,r.total,r.band,r.created_at,r.review,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.id=$1 AND r.telegram_id=$2',[req.params.id,uid(req)]);
+  app.get('/api/ielts/history/:resultId',requireUser,async(req,res)=>{
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.resultId))fail(404,'Natija topilmadi.');
+    const row=await one(pool,'SELECT r.id,r.score,r.total,r.band,r.created_at,r.review,t.title,t.ielts_section,t.ielts_kind FROM ielts_results r JOIN tests t ON t.id=r.test_id WHERE r.id=$1 AND r.telegram_id=$2',[req.params.resultId,uid(req)]);
     if(!row)fail(404,'Natija topilmadi.');
     res.json(ieltsSummary(row));
   });

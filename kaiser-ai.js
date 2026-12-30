@@ -28,6 +28,10 @@ const rubric = `You are KAISER AI, an educational English exam practice assessor
 export async function upgradeAi(pool) {
   await upgradeAiSettings(pool);
   await pool.query(`CREATE TABLE IF NOT EXISTS kaiser_ai_usage (day DATE NOT NULL, telegram_id BIGINT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, audio_requests INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,telegram_id))`);
+  try {
+    const configured=await getAiKey(pool);
+    console.info('KAISER AI readiness:',process.env.KAISER_AI_ENABLED==='false'?'disabled':configured?'configured':'missing');
+  } catch { console.warn('KAISER AI readiness: unavailable'); }
 }
 async function usage(pool,uid) {
   const {rows:[r]}=await pool.query(`SELECT COALESCE(sum(requests),0)::int AS total, COALESCE(sum(audio_requests),0)::int AS audio_total, COALESCE(sum(requests) FILTER(WHERE telegram_id=$1),0)::int AS mine, COALESCE(sum(audio_requests) FILTER(WHERE telegram_id=$1),0)::int AS audio FROM kaiser_ai_usage WHERE day=${DAY}`,[uid]);
@@ -40,8 +44,8 @@ async function reserve(pool,uid,isAudio) {
     await c.query("SELECT pg_advisory_xact_lock(372351762)");
     const u=await usage(c,uid),l=limits();
     if(u.mine>=l.daily||u.total>=l.global||(isAudio&&(u.audio>=l.audio||u.audio_total>=l.audioGlobal)))throw fail(429,'Bugungi AI limiti tugadi. Ertaga qayta urinib ko‘ring.');
-    await c.query(`INSERT INTO kaiser_ai_usage(day,telegram_id,requests,audio_requests) VALUES (${DAY},$1,1,$2) ON CONFLICT(day,telegram_id) DO UPDATE SET requests=kaiser_ai_usage.requests+1,audio_requests=kaiser_ai_usage.audio_requests+EXCLUDED.audio_requests`,[uid,isAudio?1:0]);
-    await c.query('COMMIT');
+    const reserved=await c.query(`INSERT INTO kaiser_ai_usage(day,telegram_id,requests,audio_requests) VALUES (${DAY},$1,1,$2) ON CONFLICT(day,telegram_id) DO UPDATE SET requests=kaiser_ai_usage.requests+1,audio_requests=kaiser_ai_usage.audio_requests+EXCLUDED.audio_requests RETURNING day::text AS day`,[uid,isAudio?1:0]);
+    await c.query('COMMIT');return reserved.rows[0].day;
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 // The client converts to canonical 16 kHz mono PCM WAV. Verify actual byte length/duration server-side.
@@ -59,7 +63,7 @@ function imageContent(data) {
   return [{type:'input_image',image_url:data,detail:'auto'}];
 }
 function parseAssessment(raw,mode,exam) {
-  let x;try{x=JSON.parse(raw)}catch{throw fail(502,'AI tahlili noto‘liq keldi.');}
+  let x;try{x=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,""))}catch{throw fail(502,'AI tahlili noto‘liq keldi.');}
   if(!x||!Array.isArray(x.criteria)||x.criteria.length!==4||x.criteria.some(c=>!c||!(c.score===null||(Number.isInteger(c.score)&&c.score>=0&&c.score<=9))||typeof c.feedback!=='string'||typeof c.evidence!=='string'))throw fail(502,'AI mezonlari to‘liq kelmadi.');
   if(mode==='speaking'){
     x.criteria[3]={score:null,evidence:'',feedback:'Talaffuzni audio transkript orqali ishonchli baholab bo‘lmaydi.'};
@@ -83,6 +87,7 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
     if(req.body?.consent!==true)return res.status(400).json({error:'Matn yoki audio AI xizmatiga yuborilishiga rozilik belgilang.'});
     if(busy.has(uid))return res.status(429).json({error:'Oldingi tahlil yakunlanishini kuting.'});
     busy.add(uid);
+    let reservedDay, audio=false;
     try {
       const b=req.body||{},kind=b.kind;
       if(!['writing','speaking','advisor'].includes(kind))throw fail(400,'AI bo‘limini tanlang.');
@@ -110,7 +115,7 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
         instructions=rubric+'\nMode: '+mode+'; Exam: '+exam+'.';
       }
       await assertFreeConfig(key);
-      await reserve(pool,uid,kind==='speaking');
+      audio=kind==='speaking'; reservedDay=await reserve(pool,uid,audio);
       if(kind==='speaking'){
         const transcript=await transcribeFree(key,b.audio);
         content.push({type:'input_text',text:JSON.stringify({transcript})});
@@ -120,6 +125,11 @@ export function aiRoutes({app,pool,requireUser,requireAdmin}) {
       if(kind!=='advisor')payload.text={format:{type:'json_schema',name:'kaiser_assessment',strict:true,schema:assessmentSchema}};
       const raw=await askFree(key,payload);
       res.json(kind==='advisor'?{answer:raw}:parseAssessment(raw,mode,exam));
-    }catch(e){if(e.httpCode)next(e);else{console.warn('KAISER AI',e.name);next(fail(503,'AI bilan aloqa uzildi. Keyinroq urinib ko‘ring.'));}}finally{busy.delete(uid);}
+    }catch(e){
+      if(reservedDay) {
+        try { await pool.query('UPDATE kaiser_ai_usage SET requests=GREATEST(0,requests-1),audio_requests=GREATEST(0,audio_requests-$3) WHERE day=$1 AND telegram_id=$2',[reservedDay,uid,audio?1:0]); }
+        catch { console.warn('KAISER AI quota recovery failed'); }
+      }
+      if(e.httpCode)next(e);else{console.warn('KAISER AI',e.name);next(fail(503,'AI bilan aloqa uzildi. Keyinroq urinib ko‘ring.'));}}finally{busy.delete(uid);}
   });
 }
