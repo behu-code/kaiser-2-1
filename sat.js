@@ -58,7 +58,7 @@ export function satRoutes({app,pool,requireUser,getBot=()=>null}){
    }
  }
  let s={bank:bank(id),step:0,phase:'active',deadline:Date.now()+minutes[0]*60000,answers:{},completed:[]};({rows}=await c.query('INSERT INTO sat_attempts(id,telegram_id,mock_id,state) VALUES($1,$2,$3,$4) RETURNING *',[randomUUID(),req.tgUser.id,id,JSON.stringify(s)]))}await c.query('COMMIT');res.json({...view(rows[0]),balance})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}});
- async function change(req,res,action){if(!/^[0-9a-f-]{36}$/i.test(req.params.id))err(404,'Test topilmadi');const c=await pool.connect();try{await c.query('BEGIN');let {rows}=await c.query('SELECT * FROM sat_attempts WHERE id=$1 AND telegram_id=$2 FOR UPDATE',[req.params.id,req.tgUser.id]);const row=rows[0];if(!row)err(404,'Test topilmadi');const s=row.state;let changed=false;
+ async function change(req,res,action){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.satAttemptId))err(404,'Test topilmadi');const c=await pool.connect();try{await c.query('BEGIN');let {rows}=await c.query('SELECT * FROM sat_attempts WHERE id=$1 AND telegram_id=$2 FOR UPDATE',[req.params.satAttemptId,req.tgUser.id]);const row=rows[0];if(!row)err(404,'Test topilmadi');const s=row.state;let changed=false;
  if(action==='get'&&s.phase==='active'&&Date.now()>=s.deadline){advance(s);changed=true}
  if(action==='continue'&&s.phase==='break'){s.phase='active';s.deadline=Date.now()+minutes[2]*60000;changed=true}
  if((action==='draft'||action==='submit')&&s.phase==='active'){
@@ -72,8 +72,8 @@ export function satRoutes({app,pool,requireUser,getBot=()=>null}){
    sendResult(getBot(),req.tgUser.id,'sat',row.id,'SAT · '+row.mock_id+'\n'+r.score+'/1600 · R&W '+r.rw+' · Math '+r.math+'\nTo‘g‘ri '+r.correct+'/98',true);
  }
  res.json(view(rows[0]))}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
- app.get('/api/sat/attempt/:id',requireUser,(req,res)=>change(req,res,'get'));
- app.put('/api/sat/attempt/:id',requireUser,(req,res)=>change(req,res,'draft'));
- app.post('/api/sat/attempt/:id/submit',requireUser,(req,res)=>change(req,res,'submit'));
- app.post('/api/sat/attempt/:id/continue',requireUser,(req,res)=>change(req,res,'continue'));
+ app.get('/api/sat/attempt/:satAttemptId',requireUser,(req,res)=>change(req,res,'get'));
+ app.put('/api/sat/attempt/:satAttemptId',requireUser,(req,res)=>change(req,res,'draft'));
+ app.post('/api/sat/attempt/:satAttemptId/submit',requireUser,(req,res)=>change(req,res,'submit'));
+ app.post('/api/sat/attempt/:satAttemptId/continue',requireUser,(req,res)=>change(req,res,'continue'));
 }

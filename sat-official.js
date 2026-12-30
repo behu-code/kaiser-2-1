@@ -37,8 +37,8 @@ export function officialSatRoutes({app,pool,requireUser,getBot=()=>null}){
   await c.query('COMMIT');res.json(view(rows[0]));}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  });
  async function handle(req,res,action){
-  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))fail(404,'Mashq topilmadi');
-  const c=await pool.connect();try{await c.query('BEGIN');let {rows}=await c.query('SELECT * FROM sat_official_attempts WHERE id=$1 AND telegram_id=$2 FOR UPDATE',[req.params.id,req.tgUser.id]);let row=rows[0];if(!row)fail(404,'Mashq topilmadi');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.satAttemptId))fail(404,'Mashq topilmadi');
+  const c=await pool.connect();try{await c.query('BEGIN');let {rows}=await c.query('SELECT * FROM sat_official_attempts WHERE id=$1 AND telegram_id=$2 FOR UPDATE',[req.params.satAttemptId,req.tgUser.id]);let row=rows[0];if(!row)fail(404,'Mashq topilmadi');
    if(action==='next'&&!row.completed_at&&row.step<STAGES.length){
     if(req.body?.step!==row.step)fail(409,'Bosqich o‘zgargan. Sahifani yangilang.');
     const n=nextStage(row.step);({rows}=await c.query('UPDATE sat_official_attempts SET step=$1,deadline=$2,updated_at=now() WHERE id=$3 RETURNING *',[n.step,n.deadline===null?null:new Date(n.deadline),row.id]));row=rows[0];
@@ -54,7 +54,7 @@ export function officialSatRoutes({app,pool,requireUser,getBot=()=>null}){
    res.json(view(row));
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  }
- app.get('/api/sat/official/:id',requireUser,(req,res)=>handle(req,res,'get'));
- app.post('/api/sat/official/:id/next',requireUser,(req,res)=>handle(req,res,'next'));
- app.post('/api/sat/official/:id/score',requireUser,(req,res)=>handle(req,res,'score'));
+ app.get('/api/sat/official/:satAttemptId',requireUser,(req,res)=>handle(req,res,'get'));
+ app.post('/api/sat/official/:satAttemptId/next',requireUser,(req,res)=>handle(req,res,'next'));
+ app.post('/api/sat/official/:satAttemptId/score',requireUser,(req,res)=>handle(req,res,'score'));
 }
