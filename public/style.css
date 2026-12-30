@@ -1310,3 +1310,36 @@ progress {
 
 /* IELTS review and shared test history */
 #ieltsResult:not([hidden]){color:inherit}.review-summary{font-size:22px;color:#9ae9c3;font-weight:750;padding:10px 0;line-height:1.4}.review-group{margin:12px 0;border:1px solid #344b67;border-radius:12px;padding:10px;background:#16243a}.review-group>summary,.history-review>summary{cursor:pointer;font-weight:700;padding:8px;color:#b5d8ff}.review-answer{margin:8px 0;padding:12px;border-radius:10px;background:#1e2d43;border-left:3px solid #ef9595;overflow-wrap:anywhere}.review-answer.review-right{border-left-color:#8ad8a7}.review-answer>p{font-size:13px;margin:5px 0;color:#e5edfa;line-height:1.5}.review-answer>p.review-explanation{color:#bad0e8}.review-answer>b{font-size:14px;color:#f5e8e8}.review-right>b{color:#a0e9c1}.history-ielts-row{border-bottom:1px solid #34435c;padding:4px 0 8px}.history-ielts-row .list-row{border-bottom:0;align-items:flex-start}.history-ielts-row .list-row>div{min-width:0;flex:1;overflow-wrap:anywhere}.history-ielts-row .history-band{color:#9ae9c3;font-weight:700;font-size:14px;display:block;margin-top:4px}.history-review{margin:0 9px 8px}.history-review .review-summary{font-size:16px}
+
+/* Neon Blue: keep the center panel of the approved three-panel artwork
+   between the app bars. The dashboard owns it so exam views stay plain. */
+#dashboard::before {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+  inset: 62px 0 54px;
+  margin-inline: auto;
+  max-width: max(480px, 68vh);
+  background: linear-gradient(#02102b24,#04132f47 48%,#020e231a),
+    url('/kaiser-neon-blue.webp') 50% 50% / 304% 100% no-repeat;
+}
+@media (min-width: 481px) {
+  #dashboard::before {
+    mask-image: linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+    -webkit-mask-image: linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+  }
+}
+#dashboard .welcome {
+  background: linear-gradient(105deg,#061936ee 0%,#081f469c 54%,#06173d45);
+  border-color: #6fbfff59;
+}
+#dashboard .welcome-art { opacity:.8 }
+#dashboard .stat-card { background:#081934ba; border-color:#88caff42 }
+#dashboard .subject-card:not([aria-pressed="true"]) {
+  background: linear-gradient(130deg,#0c2243db,#071932b3);
+  border-color:#8bcaff4f;
+}
+#dashboard .subject-copy small, #dashboard .subject-heading .muted,
+#dashboard .stat-card span { color:#c7dcf6 }
+#dashboard .subject-heading { text-shadow:0 1px 4px #00102b }
