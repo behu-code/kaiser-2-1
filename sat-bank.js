@@ -1,5 +1,5 @@
 import {expandedBank} from './sat-expanded.js';
-export const MOCKS=Array.from({length:20},(_,i)=>({id:'sat-'+(i+1),title:'KAISER SAT Mock '+String(i+1).padStart(2,'0'),questions:98,minutes:134}));
+export const MOCKS=Array.from({length:38},(_,i)=>({id:'sat-'+(i+1),title:'KAISER SAT Mock '+String(i+1).padStart(2,'0'),questions:98,minutes:134}));
 function rng(seed){return ()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296}
 function shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const ctx=[
@@ -40,7 +40,212 @@ function math(seed,level){const r=rng(seed),hard=level==='hard',easy=level==='ea
  if(i%4===3)return {prompt,answer:String(ans),options:null,explanation:why,topic};
  return mc(prompt,String(ans),[String(ans+1),String(ans+Math.max(2,a)),String(ans-1)],why,topic,r)
 })}
-export function bank(mockId){const n=MOCKS.findIndex(m=>m.id===mockId)+1;if(!n)throw Error('Unknown mock');if(n>=4)return expandedBank(n);const seed=n*971;return {rw1:rw(seed,'medium'),rwEasy:rw(seed+22,'easy'),rwHard:rw(seed+58,'hard'),m1:math(seed+81,'medium'),mEasy:math(seed+104,'easy'),mHard:math(seed+132,'hard')}}
+export function bank(mockId){const n=MOCKS.findIndex(m=>m.id===mockId)+1;if(!n)throw Error('Unknown mock');if(n>=21)return newForm(n-21);if(n>=4)return expandedBank(n);const seed=n*971;return {rw1:rw(seed,'medium'),rwEasy:rw(seed+22,'easy'),rwHard:rw(seed+58,'hard'),m1:math(seed+81,'medium'),mEasy:math(seed+104,'easy'),mHard:math(seed+132,'hard')}}
 export function correct(q,value){if(value===undefined||value===null||String(value).trim()==='')return false;if(q.options)return q.answer===String(value);const s=String(value).trim();if(!/^[-+]?\d+(?:\.\d+)?(?:\/[-+]?\d+(?:\.\d+)?)?$/.test(s))return false;const [a,b]=s.split('/').map(Number);return Math.abs((b===undefined?a:a/b)-Number(q.answer))<1e-8}
 export const route=(n,total)=>n>=Math.ceil(total*.69)?'Hard':'Easy';
 export function scale(first,second,total,track){const raw=first+second;return Math.max(200,Math.min(800,10*Math.round((200+(track==='Hard'?600:460)*raw/(total*2))/10)))}
+
+// KAISER practice forms 21–38. Deterministic variants, server-side answer keys.
+const fields = `pottery|kiln marks|sherds
+astronomy|light curves|stars
+ecology|germination rates|seeds
+book history|binding patterns|volumes
+photography|exposure times|negatives
+geology|mineral deposits|rocks
+linguistics|vowel shifts|recordings
+architecture|roof angles|houses
+musicology|tempo changes|performances
+botany|leaf shapes|plants
+urban planning|traffic counts|intersections
+textiles|weave patterns|fabrics
+hydrology|flow rates|streams
+ornithology|flight paths|birds
+cartography|contour lines|maps
+marine biology|growth rings|corals
+archaeology|tool marks|artifacts
+poetry|rhyme schemes|sonnets
+acoustics|echo durations|halls
+paleontology|tooth shapes|fossils
+agriculture|crop yields|farms
+forestry|canopy heights|woodlands
+dance|step sequences|routines
+typography|letter widths|typefaces
+materials science|fracture patterns|alloys
+conservation|pigment traces|murals
+meteorology|wind speeds|stations
+zoology|feeding cycles|mammals
+cinema|shot lengths|films
+transportation|travel times|routes
+entomology|wing lengths|beetles
+economics|price changes|markets
+ceramics|glaze colors|tiles
+history|postal markings|letters
+engineering|load limits|bridges
+oceanography|wave heights|coastal sites
+design|color contrasts|posters
+literature|narrative shifts|novels
+horticulture|bloom dates|orchards
+climatology|rainfall totals|regions
+education|attendance rates|schools
+theater|lighting cues|productions
+volcanology|lava flows|volcanoes
+music|chord changes|songs
+soil science|nutrient levels|plots
+publishing|margin widths|editions
+sculpture|surface textures|statues
+limnology|water temperatures|lakes
+journalism|headline lengths|newspapers
+demography|migration rates|districts
+sports science|stride lengths|runners
+robotics|response times|sensors
+energy research|power outputs|turbines
+numismatics|mint marks|coins`.split('\n').map(x=>x.split('|'));
+const authors='Ali Chen Cruz Patel Singh Diaz Park Okafor Lee Yun Khan Bell Rossi Tran Santos Kim Das Ito Ahmed Roy Silva Lim Zhang Lin Gomez Karim Morgan Reed Hall Lopez Zhao Sen Jones Soto Shah Hu Clark Taylor Yang Wu Aliyev Rao Martin Vega Lewis Ford Brown Young Green Grant King Scott Evans Wood'.split(' ');
+const words=`tentative|offered only as a possibility pending further research|definitive|irrelevant|unintelligible
+meticulous|attentive even to discrepancies in the last decimal place|careless|unrelated|impatient
+sparse|limited to a few isolated entries|abundant|redundant|continuous
+anomalous|unlike any of the other observations|typical|predictable|routine
+accessible|easy for readers without specialized training to understand|opaque|technical|misleading
+impartial|equally critical of both competing theories|biased|partisan|dismissive
+novel|unlike anything previously attempted in the field|customary|obsolete|familiar
+ambiguous|open to two incompatible interpretations|explicit|unmistakable|conclusive
+robust|unchanged even when several assumptions were relaxed|fragile|erratic|sensitive
+exhaustive|inclusive of every known example|selective|partial|brief
+inconsistent|different each time the same procedure was repeated|stable|uniform|reliable
+concise|expressed in just a few carefully chosen words|verbose|lengthy|repetitive
+plausible|credible in light of independent evidence|absurd|baseless|impossible
+peripheral|only tangentially related to the central question|essential|fundamental|central
+provisional|subject to revision as new records emerged|irrevocable|permanent|final
+redundant|a needless repetition of information already supplied|essential|innovative|indispensable
+negligible|too small to affect the conclusion|substantial|decisive|enormous
+divergent|increasingly far apart despite a shared starting point|identical|convergent|indistinguishable
+corroborate|provide independent support for|undermine|conceal|discredit
+reconcile|resolve the apparent conflict between|obscure|exaggerate|disregard
+quantify|determine the numerical magnitude of|ignore|dispute|amplify
+replicate|produce a second instance of|reject|question|prevent
+refute|demonstrate the falsity of|endorse|accept|affirm
+scrutinize|examine every detail of|overlook|dismiss|invent
+mitigate|reduce the severity of|aggravate|intensify|cause
+isolate|study separately|combine|confuse|integrate
+anticipate|predict in advance|overlook|forget|dismiss
+substantiate|supply concrete evidence for|deny|contradict|invent
+elucidate|clarify|complicate|conceal|distort
+constrain|set an upper limit on|expand|maximize|increase
+discern|detect|create|erase|suppress
+attribute|explain the change as the result|overstate|hide|oppose
+synthesize|integrate|discard|separate|fragment
+challenge|call into question|confirm|embrace|validate
+preserve|safeguard|alter|replace|destroy
+invalidate|demonstrate the weakness of|verify|justify|support`.split('\n').map(x=>x.split('|'));
+function section(n,t,math){
+ const k=3*n+t, d=[1,0,2][t];let seed=4213+k*999+(math?100:0);
+ function rand(m){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*m/4294967296)}
+ let out=[];
+ function add(topic,prompt,answer,wrong,explanation){
+ let options=wrong?[...new Set([answer,...wrong].map(String))].slice(0,4):null;
+ if(options){if(options.length!==4)throw Error(prompt);for(let j=3;j;j--){let h=rand(j+1);[options[h],options[j]]=[options[j],options[h]]}}
+ out.push({topic,prompt,options,answer:String(answer),explanation});
+ }
+ if(!math)for(let i=0;i<27;i++){
+ const [field,x,y]=fields[(k+17*i)%54],a=authors[(k+7*i)%54],b=authors[(k+7*i+11)%54],num=30+k+i,year=1960+k;
+ const grammar=' Which choice completes the text so that it conforms to the conventions of Standard English?',trans=' Which choice completes the text with the most logical transition?',goal='Which choice most effectively uses relevant information from the notes to accomplish this goal?';
+ const q=(p,r,w,e,topic='Information and Ideas')=>add(topic,p,r,w,e);
+ if(d===2 && i>=14 && i<25){
+ const rule=(p,r,w,e)=>q(p+grammar,r,w,e,'Standard English Conventions');
+ const connect=(p,r,w,e)=>q(p+trans,r,w,e,'Expression of Ideas');
+ switch(i){
+ case 14:rule('Neither the original inventory of '+y+' nor the two lists that supplement it _____ a date for every entry.','provide',['provides','has provided','is providing'],'With neither … nor, the nearer subject lists governs the plural verb.');continue;
+ case 15:rule('In '+year+', '+a+' announced that the team _____ its study of '+x+' the following year.','would publish',['has published','publishes','had published','will have published'],'Would publish expresses a future event viewed from a past announcement.');continue;
+ case 16:rule('Often mistaken for an exhaustive survey of '+y+', _____ only the examples that were available locally.',a+'’s catalog documents',[a+' documents','the researchers document','local curators documented'],'Only the catalog can logically be mistaken for a survey.');continue;
+ case 17:rule('The team had assumed that the records of '+x+' were complete. The earliest files were missing, _____ the gap undermined the analysis.','however, and',['however,','however','however and,'],'Commas set off however, and the coordinating conjunction joins independent clauses.');continue;
+ case 18:rule('The exhibition features studies of '+x+' by three scholars: '+a+', who wrote the introduction'+ '_____ '+b+', who provided illustrations; and Park, who assembled the index.',';',[',',':',' and'],'Semicolons separate list items that already contain commas.');continue;
+ case 19:rule('The two teams each compiled a separate index of '+y+'. Comparing the _____ indexes revealed discrepancies.','teams’',['team’s','teams','teams’s'],'The plural possessive teams’ refers to indexes belonging to both teams.');continue;
+ case 20:rule('The only part of the study that survived the flood—a set of diagrams illustrating '+x+'_____ now on display.','—is',['—are',', is',' are'],'The second dash closes the interruption. The singular part requires is.');continue;
+ case 21:rule('That the records of '+x+' appear in several independent archives _____ the claim that all surviving evidence comes from a single collection.','weakens',['weaken','have weakened','are weakening'],'The entire that-clause is a single subject, so it takes a singular verb.');continue;
+ case 22:connect('A catalog of '+y+' may appear neutral because it lists only measurements. _____ deciding which dimensions deserve to be measured is itself an interpretive act.','Even so,',['As a result,','For instance,','Similarly,'],'The second sentence qualifies the apparent neutrality of the catalog.');continue;
+ case 23:connect(a+' did not merely correct a few dates in the archive of '+field+'. _____ the scholar reconstructed the chronology from the original documents, changing the sequence of entire decades.','In fact,',['Nevertheless,','By contrast,','Likewise,'],'The second statement amplifies the first by explaining the scale of the revision.');continue;
+ case 24:connect('The first phase of the project involved cataloging '+y+'. _____ a separate team was developing the software that would eventually make those records searchable. The two efforts ran concurrently.','Meanwhile,',['Subsequently,','Previously,','Consequently,'],'Concurrent activities take place at the same time.');continue;
+ }
+}
+if(i<4){
+ const j=(n*2+i%2+7*t)%18+(i>=2?18:0),[word,hint,...w]=words[j];
+ const subject=['conclusion','review','evidence','finding','summary','assessment','approach','statement','result','catalog','output','description','hypothesis','issue','estimate','appendix','difference','pair of estimates'][j];
+ const obj=['the initial findings','the two accounts','the discrepancy','the observed effect','the prevailing claim','the original report','the impact of missing records','one factor','the change','the claim','the process','the sample size','a faint signal','the change to a single cause','the separate findings','the consensus','the raw data','the inference'][j-18];
+ q('In a study of '+x+', '+a+(i<2?' described the '+subject+' as _____. Specifically, it was '+hint+'.':' sought to _____ '+obj+'. Specifically, the aim was to '+hint+' '+(j===31?'of a single factor.':j===25?'one factor.':j===33?'the raw data.':obj+'.'))+' Which choice completes the text with the most logical and precise word or phrase?',word,w,'The clue “'+hint+'” gives the intended meaning of “'+word+'.”','Craft and Structure');continue}
+ switch(i){
+ case 4:q('In '+a+'’s essay on '+field+', the author writes, “A single example can carry the weight of an argument only if we know how it was selected.” As used in the text, what does “carry” most nearly mean?','Support',['Transport','Publish','Remember'],'The example serves as evidence supporting a claim.','Craft and Structure');break;
+ case 5:q('For decades, scholars of '+field+' relied on a catalog compiled in '+year+'. The catalog omitted '+y+' that were difficult to classify. Yet recent papers still treat its entries as representative of all '+y+'. What is the main purpose of the second sentence?','To identify a limitation that casts doubt on a later assumption',['To explain why a classification was universally accepted','To introduce a remedy adopted by recent authors','To establish when the catalog was published'],'Excluding difficult cases may bias the sample used by later authors.','Craft and Structure');break;
+ case 6:q('Text 1: '+a+' argues that a common system for describing '+x+' would make independent studies easier to compare. Text 2: '+b+' agrees that comparisons matter but notes that a single classification can erase local distinctions. Researchers should retain their original labels alongside any shared ones. How would '+b+' most likely respond to '+a+'?','By acknowledging the benefit while proposing a safeguard',['By rejecting comparisons altogether','By asserting that local labels are already identical','By urging researchers to discard their original labels'],'Text 2 accepts the goal of comparison and adds a way to protect local distinctions.','Craft and Structure');break;
+ case 7:q('When the last visitor had gone, '+a+' returned to the display of '+y+'. For six months, every label had been a problem to solve. Now, free to look without a pencil in hand, the curator noticed how beautifully the shadows fell. What change does the passage emphasize?','The curator shifts from editorial work to aesthetic appreciation.',['The curator becomes dissatisfied with the labels.','A visitor persuades the curator to revise the exhibit.','The curator decides to move the display outside.'],'The pencil represents editing, while the shadows draw attention to visual beauty.');break;
+ case 8:q(a+' examined '+num+' records of '+x+'. The oldest records used a different notation, so the team translated them into the newer system before making comparisons. Why did the team translate the records?','To make observations recorded in different systems comparable',['To increase the number of observations','To determine who created the older system','To eliminate older observations'],'Conversion to one notation permits comparisons across periods.');break;
+ case 9:q('Two teams independently classified '+y+' using the same guide. They agreed on '+num+' of 100 cases. After the guide included examples illustrating ambiguous categories, agreement rose to '+(num+6)+' of 100 new cases. Which finding most weakens the claim that the examples caused the increase?','The new cases included far fewer borderline examples.',['Both teams read the revised guide.','The teams worked independently in both rounds.','Each round contained 100 cases.'],'An easier second sample could explain higher agreement without any effect of the guide.');break;
+ case 10:case 11:{let z=num+d+3;
+ q('Records of '+x+' meeting a quality standard (out of 100 per group)\nGroup | '+year+' | '+(year+1)+'\nA | '+num+' | '+z+'\nB | '+(num-5)+' | '+(z+1)+'\n'+a+' claims that '+(i===10?'the groups reversed their ranking.':'group B improved more than group A.')+' Which choice best supports the claim?',i===10?'B trailed A by 5 records but later led by 1.':'B gained '+(z-num+6)+' records, whereas A gained '+(z-num)+'.',['A and B ended with identical counts.','Only B increased its count.','A led B by 5 records in both years.'],'A gained '+(z-num)+' and B gained '+(z-num+6)+', moving B from 5 behind to 1 ahead.');break}
+ case 12:q('The earliest surviving account of '+x+' in a regional archive dates to '+year+'. A flood destroyed most earlier files. A historian argues that local interest began in '+year+'. Which choice best evaluates this argument?','It overlooks the possibility that earlier accounts were lost.',['It establishes that the flood occurred in '+year+'.','It proves that no later records survived.','It relies on too many surviving early accounts.'],'The absence of surviving documents is insufficient to establish when interest began.');break;
+ case 13:q('A model of '+x+' fitted the original sample of '+num+' observations almost perfectly. On an independent sample, however, a simpler model made fewer errors. If the objective is accurate prediction for previously unseen cases, these results suggest that _____.','the simpler model may be preferable despite its poorer fit to the original observations.',['fitting the original observations guarantees accurate predictions.','the independent sample must contain errors.','neither model can make any useful prediction.'],'The independent sample tests the stated objective directly.');break;
+
+ default:{
+ let g=(p,r,w,e)=>q(p+grammar,r,w,e,'Standard English Conventions');
+ let tr=(p,r,w,e)=>q(p+trans,r,w,e,'Expression of Ideas');
+ switch(i){
+ case 14:g('The collection of reports on '+x+', along with several notebooks, _____ in the university archive today.','remains',['remain','have remained','are remaining'],'The singular subject collection takes remains. The intervening phrases do not change its number.');break;
+ case 15:g('By the time '+b+' published a review in '+(year+9)+', '+a+' _____ the survey of '+y+' three years earlier.','had completed',['will complete','completes','has completed'],'The past perfect marks completion before another past event.');break;
+ case 16:g('To compare '+x+' across regions, _____ a consistent method of recording observations. ',a+' devised',['devised by '+a+' was','the records of '+a+' was','it were necessary to devise'],'The introductory infinitive describes the purpose of the person doing the comparing.');break;
+ case 17:g(a+' studied '+x+' in two _____ both institutions provided access to their records.','museums;',['museums,','museums','museums, however,'],'A semicolon separates the two complete independent clauses.');break;
+ case 18:g('The project involved three tasks_____ locating records of '+x+', checking dates, and comparing entries.',':',[',',';',' and'],'A colon introduces the list following the complete clause.');break;
+ case 19:g('The two researchers shared one database of '+x+'. Both _____ notes were included in the final release.','researchers’',['researcher’s','researchers','researcher'],'The notes belong to two researchers. The apostrophe follows the plural s.');break;
+ case 20:g('The report by '+a+', a specialist in '+field+'_____ includes an illustrated appendix.',',',[';',':','—'],'The nonessential description starts with a comma and must close with a matching comma.');break;
+ case 21:g('The students learned to identify '+y+', to record their observations, and _____ their conclusions.','to defend',['defending','defended','they defend'],'Three parallel infinitives are needed: to identify, to record, and to defend.');break;
+ case 22:tr(a+' expected little variation in '+x+'. _____ the observations differed sharply from one site to the next.','However,',['Accordingly,','For instance,','Similarly,'],'The observation contradicts the prediction.');break;
+ case 23:tr('The archive indexed its files on '+field+' by date alone. _____ finding all the files by a particular author required checking every entry.','Consequently,',['Conversely,','Nevertheless,','Likewise,'],'The inefficient search is a consequence of the indexing method.');break;
+ case 24:tr('Researchers can describe '+x+' using several visual formats. _____ '+a+' used a sequence of annotated diagrams.','For example,',['Instead,','In contrast,','Therefore,'],'The diagrams illustrate one of the possible formats.');break;
+ case 25:case 26:{
+ let later=i===25;
+ q('While researching a topic, a student has taken the following notes:\n• '+a+' compiled a catalog of '+y+' in '+year+'.\n• It contained '+num+' entries.\n• '+b+' expanded the catalog in '+(year+8)+'.\n• The expanded edition contained '+(num+15)+' entries.\nThe student wants to '+(later?'emphasize the change in the number of entries.':'identify the compiler and date of the first edition.')+' '+goal,later?'The catalog grew from '+num+' to '+(num+15)+' entries in eight years.':a+' compiled the first catalog of '+y+' in '+year+'.',[b+' expanded the catalog in '+(year+8)+'.','The catalog concerns '+y+'.',later?a+' compiled the original catalog.':'The two editions differ by 15 entries.'],later?'Both counts are given, making the change explicit.':'The sentence supplies both the original compiler and year.','Expression of Ideas');break}
+ }
+ }
+ }
+ }
+ else {
+ let u=5+rand(16)+d*4,v=3+rand(8),h=2+rand(6),r=4+rand(11),c=k+11;
+ function m(p,z,why,topic='Algebra',wrong=[]){
+ const spring=[3,8,12,16,20].includes(out.length);
+ add(topic,p,z,spring?null:[...wrong,z+v,z-h,z+1,z+2,z-1,z+5].filter(x=>x!==z),why);
+ }
+ const adv='Advanced Math',data='Problem-Solving and Data Analysis',geo='Geometry and Trigonometry';
+ if(d===2){
+ m('A vendor sells passes for $'+v+' each. After a flat fee of $'+c+' and a commission of 20% of gross sales, net revenue is $'+(4*v*u-c)+'. How many passes were sold?',5*u,'Add the flat fee back, then divide by 0.8 times the price per pass.','Algebra',[4*u,5*u-1,5*u+1]);
+ }else m('A rental costs $'+c+' plus $'+v+' per hour. How many hours does a rental costing $'+(c+v*u)+' cover?',u,'Subtract '+c+' and divide the remaining '+v*u+' by '+v+'.','Algebra',[u+1,u-1,v*u]);
+ m('The line through ('+c+', '+r+') and ('+(c+h)+', '+(r+h*v)+') has what slope?',v,'Rise over run is '+h*v+'/'+h+' = '+v+'.','Algebra',[v*h,h,v+1]);
+ m('Of '+100*c+' ballots, '+u+'% were mailed. How many were mailed?',c*u,'Multiply '+100*c+' by '+u+'/100.',data,[u,100*c-u,100*c-c*u]);
+ m(v+'(x − '+c+') + '+h+' = '+(v*u+h)+'. What is x?',u+c,'Subtract '+h+', divide by '+v+', then add '+c+'.');
+ m('If f(x) = '+v+'x² − '+c+', what is f('+h+')?',v*h*h-c,'Square '+h+' before multiplying by '+v+' and subtracting '+c+'.',adv,[v*h-c,v*h*h+c,v*h*h]);
+ if(d===2){
+ m('A closed cube of edge '+c+' is cut by two parallel planes into three rectangular solids. Both cuts are parallel to the base. What is the combined surface area of the solids?',10*c*c,'Each cut exposes two square faces, adding four to the original six.',geo,[6*c*c,8*c*c,12*c*c]);
+ }else m('A cube has edge length '+c+' cm. What is its surface area in square centimeters?',6*c*c,'Each of six faces has area '+c*c+'.',geo,[c*c,c**3,4*c*c]);
+ if(d===2){
+ m('Working alone, one pump fills a tank in '+c*3+' minutes and a second fills it in '+c*6+' minutes. At constant rates, how many minutes do they need together?',2*c,'The rates sum to 3/('+6*c+'), or one tank per '+2*c+' minutes.',data,[c,3*c,9*c]);
+ }else m('A machine makes '+c*v+' parts in '+v+' minutes at a constant rate. How many parts will it make in '+u+' minutes?',c*u,'The rate is '+c+' parts per minute. Multiply by '+u+'.',data,[c,v*u,c*(u+1)]);
+ m('For what greatest integer x is '+v+'x + '+c+' < '+(c+u*v)+'?',u-1,'Solving gives x < '+u+'. The strict inequality excludes '+u+'.','Algebra',[u,u+1,u-2]);
+ m('If x + y = '+(c+u)+' and '+v+'x + '+(v+1)+'y = '+(v*(c+u)+u)+', what is y?',u,'Subtract '+v+' times the first equation from the second. The x terms cancel.');
+ m('A population initially contains '+c*100+' cells and doubles every '+v+' hours. How many cells are present after '+(v*(2+d))+' hours?',c*100*2**(2+d),'There are '+(2+d)+' doubling periods. Multiply the initial size by 2 raised to that power.',adv,[c*100*(2+d),c*100,c*100*2**(3+d)]);
+ m('The graph of y = (x − '+c+')² + '+u+' intersects y = '+(u+h*h)+' twice. What is the larger x-coordinate?',c+h,'Taking square roots gives x − '+c+' = ±'+h+'.',adv,[c-h,c,c+h*h]);
+ m('For a data set with mean '+c+' and '+v+' values, an additional value of '+(c+(v+1)*h)+' is recorded. What is the new mean?',c+h,'The extra value exceeds the old mean by '+(v+1)*h+'. Divide this excess by '+(v+1)+' and add it to '+c+'.',data,[c,c+h+1,c+(v+1)*h]);
+ m('A circle has equation x² + y² − '+2*c+'x + '+2*v+'y + '+(c*c+v*v-h*h)+' = 0. What is its radius?',h,'Complete both squares to obtain (x − '+c+')² + (y + '+v+')² = '+h*h+'.',geo);
+ m('A line perpendicular to y = −x/'+v+' + '+c+' passes through ('+h+', '+r+'). What is its y-intercept?',r-h*v,'The perpendicular slope is '+v+'. Substitute the point into y = '+v+'x + b.', 'Algebra',[r+h*v,c,r]);
+ m('For x ≠ '+c+', the expression (x² − '+(c+v)+'x + '+c*v+')/(x − '+c+') equals x − a. What is a?',v,'The numerator factors as (x − '+c+')(x − '+v+'). Cancel the allowed factor.',adv,[c,c+v,c*v]);
+ m('A right triangle has legs '+3*c+' and '+4*c+'. What is the altitude from the right angle to the hypotenuse, multiplied by 5?',12*c,'The hypotenuse is '+5*c+'. Equate the two area formulas to get altitude = '+12*c+'/5.',geo,[5*c,6*c,24*c]);
+ if(d===2){
+ m('For a positive constant a, the equation x² − '+2*c+'x + '+(c*c-h*h)+' + a² = 0 has one distinct real root. What is a?',h,'Completing the square gives (x − '+c+')² = '+h*h+' − a². Set the right side to zero and take the positive root.',adv);
+ }else m('The quadratic x² − '+2*c+'x + b = 0 has exactly one real solution. What is b?',c*c,'Zero discriminant requires '+4*c*c+' − 4b = 0.',adv);
+ m('A system has no solution: '+v+'x + '+h+'y = '+c+' and ax + '+h*u+'y = '+(c*u+1)+'. What is a?',v*u,'Parallel lines require multiplying both variable coefficients by '+u+'. The constants are not proportional.','Algebra',[u,h*u,c*u]);
+ m('A sample has '+c+' red beads and '+u+' blue beads. How many blue beads must be added so that exactly 25% of all beads are red?',3*c-u,'The final total must be '+4*c+'. Subtract the initial total of '+(c+u)+'.',data,[4*c-u,3*c,4*c]);
+ m('The function g(x) = '+v+'(x − '+c+')(x − '+(c+2*h)+') reaches its minimum at x = p. What is g(p)?',-v*h*h,'The midpoint of the roots is '+(c+h)+'. The factors there are '+h+' and −'+h+'.',adv,[c+h,v*h*h,-h*h]);
+ m('A rectangular plot has perimeter '+2*(2*c+v)+' meters. Its length exceeds its width by '+v+' meters. What is the area in square meters?',c*(c+v),'The sum of the sides is '+(2*c+v)+'. Subtract the difference and halve to get width '+c+'. Multiply by '+(c+v)+'.');
+ m('If '+v+'^(2x − '+c+') = '+v**2+'^(x/2 + '+h+'), what is the value of '+(d+1)+'x?',(d+1)*(c+2*h),'Rewrite '+v**2+' as '+v+'². Equating exponents gives 2x − '+c+' = x + '+2*h+', so x = '+(c+2*h)+'. Multiply by '+(d+1)+'.',adv,[c+2*h,c+h,c-2*h]);
+ }
+ return out;
+}
+export function newForm(n){
+ return Object.fromEntries(['rw1','rwEasy','rwHard','m1','mEasy','mHard'].map((key,i)=>[key,section(n,i%3,i>=3)]))
+}
