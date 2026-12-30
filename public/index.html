@@ -164,9 +164,9 @@
         </section>
         <section id="kaiserAI" class="view ai-page" hidden>
           <div class="ai-top"><button class="secondary-btn" id="aiBack" type="button">← Qaytish</button><span class="ai-state" id="aiState" role="status">Tekshirilmoqda…</span></div>
-          <div class="ai-hero"><h2>✦ KAISER AI</h2><p>Bepul AI mashqlari. Kunlik kvota tugasa, keyingi kuni qayta ishlaydi; pullik xizmatga avtomatik o‘tmaydi.</p></div>
+          <div class="ai-hero"><h2>✦ KAISER AI</h2><p>Tezkor mashqlar qurilmada ishlaydi. Onlayn tahlil mavjud bo‘lganda alohida rozilik so‘raladi.</p></div>
           <div class="ai-tabs" role="tablist" aria-label="AI yo‘nalishlari"><button class="ai-tab" type="button" data-ai="writing" role="tab" aria-selected="true">Writing</button><button class="ai-tab" type="button" data-ai="speaking" role="tab" aria-selected="false">Speaking</button><button class="ai-tab" type="button" data-ai="advisor" role="tab" aria-selected="false">Maslahatchi</button></div>
-          <div id="aiNotice" class="ai-notice" role="status"></div>
+          <p class="ai-small" id="aiLocalInfo"></p><div id="aiNotice" class="ai-notice" role="status"></div>
           <form class="ai-form" id="aiForm">
             <div id="aiAssessmentFields">
               <div class="ai-inline"><label>Imtihon turi<select id="aiExam"><option value="ielts">IELTS</option><option value="cefr">CEFR</option></select></label><label id="aiModeLabel">Topshiriq<select id="aiMode"><option value="task2">Task 2 · Essay</option><option value="academic1">Task 1 · Academic</option><option value="general1">Task 1 · General</option></select></label></div>
@@ -178,6 +178,8 @@
             <div id="aiAdvisorFields" hidden><div class="ai-chat" id="aiChat" aria-live="polite"></div><div class="ai-chat-actions"><button id="aiClear" type="button">Suhbatni tozalash</button></div><label>Savolingiz<textarea id="aiQuestion" placeholder="Masalan: IELTS Writing 6.0 dan 7.0 ga qanday chiqaman?" maxlength="2000"></textarea></label></div>
             <label class="ai-consent"><input type="checkbox" id="aiConsent"><span>Matn, rasm yoki audio Cloudflare xizmatiga tahlil uchun yuborilishiga roziman. Shaxsiy ma’lumotlar va maxfiy kodlarni kiritmayman.</span></label>
             <button type="submit" class="ai-submit" id="aiSubmit" disabled>Writing tahlil qilish</button>
+            <button class="secondary-btn full" type="button" id="aiLocalModel" hidden>Inglizcha AI · qurilmada ishlatish</button>
+            <button class="secondary-btn full" type="button" id="aiStopLocal" hidden>AI ni to‘xtatish</button>
             <div class="ai-small">Baholar AI tomonidan taxmin qilinadi. Bu rasmiy IELTS yoki BMB sertifikat natijasi emas.</div>
           </form>
           <div id="aiResults" class="ai-results" aria-live="polite"></div>
@@ -306,13 +308,13 @@
     </div>
     <script src="subjects.js?v=sat-1"></script>
     <script src="activity.js?v=personal-1"></script>
-    <script src="script.js?v=full-card-art-2"></script>
+    <script src="script.js?v=resume-3"></script>
     <script src="arcade.js?v=1"></script>
     <script src="sat-tools.js?v=1"></script>
     <script src="sat.js?v=price100"></script>
     <script src="sat-official.js?v=2"></script>
     <script src="attempt.js?v=math-paper-2"></script>
-    <script src="kaiser-ai.js?v=free-2"></script>
+    <script src="kaiser-ai.js?v=local-3"></script>
   </body>
 </html>
 

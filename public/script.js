@@ -42,7 +42,21 @@ function headers() {
   return h;
 }
 async function api(url, options = {}) {
-  const r = await fetch(url, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+  const read = !options.method || options.method==='GET';
+  const retry = read || url==='/api/auth';
+  let r;
+  for(let attempt=0;attempt<(retry?2:1);attempt++){
+    const controller=new AbortController();
+    const timeout= setTimeout(()=>controller.abort(),url==='/api/ai/analyze'?270000:read?35000:75000);
+    try{
+      r=await fetch(url,{ ...options, signal:options.signal||controller.signal,headers:{...headers(),...(options.headers||{})} });
+      if(!retry||attempt||![502,503,504].includes(r.status))break;
+    }catch(error){
+      if(options.signal?.aborted)throw error;
+      if(!retry||attempt)throw Error('Server bilan ulanish uzildi. Internetni tekshiring va qayta urinib ko‘ring.');
+    }finally{clearTimeout(timeout);}
+    await new Promise(resolve=>setTimeout(resolve,900));
+  }
   let data = {};
   try {
     data = await r.json();
@@ -97,7 +111,8 @@ async function init() {
       isAdmin = Boolean(currentUser.admin);
       enterApp();
       return;
-    } catch {
+    } catch (error) {
+      if(error.status!==401 && error.status!==403){showLogin(error.message);return;}
       sessionStorage.removeItem('kaiser_admin_return');
       sessionStorage.removeItem('kaiser_admin');
       localStorage.removeItem(TOKEN_KEY);
@@ -115,13 +130,17 @@ async function showLogin(message = '') {
     const p = document.createElement('p');
     p.textContent = message;
     box.appendChild(p);
+    const retry=document.createElement('button');
+    retry.className='secondary-btn full';retry.textContent='Qayta ulanish';
+    retry.onclick=()=>{retry.disabled=true;init();};
+    box.appendChild(retry);
   }
   const config = await fetch('/api/config')
     .then((r) => r.json())
     .catch(() => ({}));
   if (!config.bot_username) {
-    box.innerHTML =
-      '<p>Telegram orqali kirish hozircha ishlamayapti. Birozdan keyin qayta urinib ko‘ring.</p>';
+    const failed=document.createElement('p');failed.textContent='Kirish xizmati hozircha javob bermadi.';box.appendChild(failed);
+    if(!message){const b=document.createElement('button');b.className='secondary-btn full';b.textContent='Qayta ulanish';b.onclick=()=>init();box.appendChild(b);}
     return;
   }
   const script = document.createElement('script');
@@ -162,9 +181,18 @@ async function enterApp() {
   $('profileBtn').textContent = (name[0] || 'K').toUpperCase();
   await refreshDashboard();
 }
+let dashboardFailed=false;
+window.addEventListener('online',()=>{
+  if($('app').hidden){if(tg?.initData||sessionToken)init();return;}
+  if(!$('dashboard').hidden)refreshDashboard();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||$('app').hidden)return;
+  if(dashboardFailed&&!$('dashboard').hidden)refreshDashboard();
+});
 async function refreshDashboard() {
   try {
-    const [me, tests, missions, satMocks, official] = await Promise.all([api('/api/me'), api('/api/tests'), api('/api/rewards'), api('/api/sat/mocks').catch(()=>null),api('/api/sat/official').catch(()=>null)]);
+    const [me, tests, missions, satMocks, official] = await Promise.all([api('/api/me'), api('/api/tests'), api('/api/rewards').catch(()=>[]), api('/api/sat/mocks').catch(()=>null),api('/api/sat/official').catch(()=>null)]);
     if(Array.isArray(official?.resources))satOfficialCount=official.resources.length;
     if(Array.isArray(satMocks))satMockCount=satMocks.length;
     const available = missions
@@ -175,6 +203,7 @@ async function refreshDashboard() {
       : 'Mukofotlar va coin tarixi';
     $('welcomeName').textContent = me.first_name || 'O‘quvchi';
     currentUser = me;
+    dashboardFailed=false;
     testsCache = tests;
     renderSubjects();
     $('coinBalance').textContent = me.coins;
@@ -184,6 +213,11 @@ async function refreshDashboard() {
     renderTests();
     if (!$('shop').hidden) renderShop();
   } catch (e) {
+    dashboardFailed=true;
+    if(!testsCache.length){
+      const b=document.createElement('button');b.className='secondary-btn full';b.textContent='Testlarni qayta yuklash';
+      b.onclick=()=>{b.disabled=true;refreshDashboard();};$('subjectGrid').replaceChildren(b);
+    }
     toast(e.message);
   }
 }
@@ -580,7 +614,10 @@ async function loadHistory() {
   const box = $('historyList');
   box.textContent = 'Yuklanmoqda...';
   try {
-    const [ms,ielts,sat,official]=await Promise.all([api('/api/history'),api('/api/ielts/history'),api('/api/sat/history').catch(()=>[]),api('/api/sat/official/history').catch(()=>[])]);
+    const parts=await Promise.allSettled(['/api/history','/api/ielts/history','/api/sat/history','/api/sat/official/history'].map(url=>api(url)));
+    if(parts.every(p=>p.status==='rejected'))throw Error('Natijalar yuklanmadi. Qayta urinib ko‘ring.');
+    if(parts.some(p=>p.status==='rejected'))toast('Ayrim natijalar vaqtincha yuklanmadi.');
+    const [ms,ielts,sat,official]=parts.map(p=>p.status==='fulfilled'?p.value:[]);
     const rows=[...ms.map(x=>({...x,entryType:'ms',date:x.submitted_at||x.started_at})),...ielts.map(x=>({...x,entryType:'ielts',date:x.created_at})),...sat.map(x=>({...x,entryType:'sat',date:x.created_at})),...official.map(x=>({...x,entryType:'officialSat',date:x.created_at}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
     box.replaceChildren();
     for(const x of rows){
